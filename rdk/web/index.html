@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RDK — robotics learning supervisor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  ============================================================================
+  RDK DASHBOARD
+  One screen: the robot (big, left), the student's code and the robot's
+  messages (right). The robot only speaks after it has watched a run.
+  Behaviour lives in app.js; colours in style.css (blue = code,
+  amber = hardware, green = fixed).
+  ============================================================================
+-->
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ===== TOP BAR: project switcher, student, present mode, run/stop, end ===== -->
+<header>
+  <div class="logo">RDK<span>.</span></div>
+  <div class="projects" id="projects">
+    <button data-p="car">🚗 Car</button>
+    <button data-p="lf">〰️ Line follower</button>
+    <button data-p="bal">🤸 Self-balancer</button>
+  </div>
+  <div class="spacer"></div>
+  <span class="who" id="who"></span>
+  <label class="switch" id="sw-zoom"><i></i>Present</label>
+  <button id="run">▶ Run</button>
+  <button id="end">End session</button>
+</header>
+
+<main>
+  <!-- ===== STAGE: the robot. Two views of the same robot. ===== -->
+  <section class="stage">
+    <div class="stage-views">
+      <button data-v="world" class="on">World</button>
+      <button data-v="wiring">Wiring</button>
+    </div>
+    <div class="status" id="status">Stopped</div>
+    <div class="canvas-wrap">
+      <svg id="world" class="view" viewBox="0 0 900 520"></svg>
+      <svg id="wiring" class="view hidden" viewBox="0 0 900 520"></svg>
+      <div class="bubble gone" id="bubble">
+        <div class="face" id="face">🙂</div>
+        <div class="says" id="says"><button class="x" id="says-x" title="Hide">×</button>
+          <div class="tag" id="says-tag"></div><p id="says-text"></p><div class="acts" id="says-acts"></div></div>
+      </div>
+      <div class="benchbar hidden" id="benchbar">
+        <span>Click a wire to unplug or plug it back in.</span>
+        <label>🔋 Battery <input type="range" id="bat" min="4.5" max="8.4" step="0.1"> <b id="bat-v"></b></label>
+        <button id="wires-reset">Reset wiring</button>
+      </div>
+    </div>
+    <div class="strip" id="strip"></div>
+  </section>
+
+  <!-- ===== SIDE: the student's code, and the conversation with the robot ===== -->
+  <aside class="side">
+    <div class="pane">
+      <div class="pane-h"><span class="tabs"><button class="on" data-t="code">main.cpp</button><button data-t="serial">Serial</button></span>
+        <button class="reset" id="code-reset" title="Put the starter code back">Reset code</button></div>
+      <div class="editor" id="editor-wrap"><pre id="gutter"></pre><textarea id="code" spellcheck="false"></textarea></div>
+      <pre id="serial" class="hidden"></pre>
+    </div>
+    <div class="pane">
+      <div class="pane-h">🤖 Your robot <span style="color:var(--muted);font-weight:400">— hints first, answers stay hidden</span></div>
+      <div class="chal hidden" id="chal"></div>
+      <details class="goals" id="goals"><summary id="goals-sum">GOALs I read</summary><ul id="goals-list"></ul></details>
+      <div class="chat" id="chat"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="overlay hidden" id="ov"><div class="card" id="ov-card"></div></div>
+<div class="toast hidden" id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

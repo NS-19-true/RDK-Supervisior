@@ -1,0 +1,7 @@
+{
+  "name": "RDK",
+  "version": "0.1.0",
+  "description": "Robotics Development Kit supervisor library: streams sensor transactions and student-reported values to the RDK engine.",
+  "frameworks": "arduino",
+  "platforms": "*"
+}

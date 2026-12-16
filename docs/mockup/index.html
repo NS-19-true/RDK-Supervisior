@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RDK — redesign mockup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  ============================================================================
+  RDK REDESIGN MOCKUP
+  ----------------------------------------------------------------------------
+  What this is:   a clickable mockup of the new screen, to agree on the look
+                  and feel before the real app is rebuilt.
+  How it behaves: nothing is scripted. Each project starts with working code.
+                  The mockup reads the sketch you write (a small subset of
+                  Arduino C++) and the robot does what that code says. The
+                  robot only speaks after it has watched a run, and only about
+                  what it actually saw.
+  Hardware:       open the Wiring view and click a wire to unplug it, or lower
+                  the battery. The robot has to work out the cause from what
+                  happens, exactly like with a real kit.
+  Limits:         the physics is simplified, and the code reader understands
+                  the style of the starter sketches (consts, digitalWrite,
+                  analogWrite, rdk.drive, simple maths). The real app compiles
+                  real C++.
+  ============================================================================
+-->
+<style>
+/* ======================================================================
+   1. COLOURS AND BASICS
+   One meaning per colour everywhere: blue = code, amber = hardware,
+   green = fixed / working.
+   ====================================================================== */
+:root {
+  --stage: #0e1320; --stage-line: #24304a;
+  --paper-2: #f5f7fa; --ink: #141a26; --muted: #6a7385; --line: #e3e7ee;
+  --code: #3b82f6; --code-bg: #eaf2ff;
+  --hw: #f59e0b; --hw-bg: #fff5e0;
+  --ok: #22c55e;
+  --accent: #6366f1;
+  --mono: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --zoom: 1;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: calc(15px * var(--zoom))/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+       background: var(--paper-2); display: grid; grid-template-rows: 58px 1fr; overflow: hidden; }
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: #fff; padding: 6px 12px; }
+.hidden { display: none !important; }
+
+/* ======================================================================
+   2. TOP BAR
+   ====================================================================== */
+header { display: flex; align-items: center; gap: 18px; padding: 0 18px; background: #fff; border-bottom: 1px solid var(--line); }
+.logo { font-weight: 800; letter-spacing: .5px; font-size: 18px; }
+.logo span { color: var(--accent); }
+.projects { display: flex; background: var(--paper-2); border-radius: 10px; padding: 3px; gap: 2px; }
+.projects button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; color: var(--muted); font-weight: 600; }
+.projects button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #0002; }
+.spacer { flex: 1; }
+.who { color: var(--muted); font-size: 14px; }
+.who b { color: var(--ink); }
+.switch { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+.switch i { width: 30px; height: 17px; border-radius: 9px; background: #cfd5df; position: relative; transition: .2s; }
+.switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: .2s; }
+.switch.on i { background: var(--accent); } .switch.on i::after { left: 15px; }
+#run { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; padding: 7px 18px; }
+#run.stop { background: #ef4444; border-color: #ef4444; }
+#end { font-weight: 600; }
+.badge { font-size: 11px; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 10px; }
+
+/* ======================================================================
+   3. MAIN LAYOUT: stage (left, big) + side panel (code and robot chat)
+   ====================================================================== */
+main { display: grid; grid-template-columns: 1fr 460px; min-height: 0; }
+body.present main { grid-template-columns: 1fr; }
+body.present .side { display: none; }
+
+/* ---- the stage ---- */
+.stage { background: radial-gradient(ellipse at 50% 30%, #18213a, var(--stage) 70%); position: relative; display: grid;
+         grid-template-rows: 1fr auto; min-height: 0; color: #dfe6f5; }
+.stage-views { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3;
+               display: flex; background: #0009; border: 1px solid var(--stage-line); border-radius: 10px; padding: 3px; }
+.stage-views button { background: transparent; border: 0; color: #9aa7c2; font-weight: 600; padding: 5px 16px; }
+.stage-views button.on { background: var(--stage-line); color: #fff; }
+.status { position: absolute; top: 18px; right: 20px; z-index: 3; font-size: 13px; padding: 5px 12px; border-radius: 20px;
+          background: #0009; border: 1px solid var(--stage-line); color: #9aa7c2; }
+.status.run { color: #86efac; } .status.stale { color: #fcd34d; border-color: #a16207; } .status.err { color: #fca5a5; border-color: #b91c1c; }
+.canvas-wrap { position: relative; min-height: 0; display: grid; place-items: center; padding: 56px 20px 10px; }
+svg.view { width: 100%; height: 100%; max-height: 100%; }
+
+/* ---- the robot's speech bubble ---- */
+.bubble { position: absolute; top: 62px; left: 22px; z-index: 4; max-width: min(460px, 45%); display: flex; gap: 12px; align-items: flex-start;
+          transition: opacity .3s, transform .3s; }
+.bubble.gone { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+.face { flex: none; width: calc(54px * var(--zoom)); height: calc(54px * var(--zoom)); border-radius: 16px; background: #222c45;
+        border: 2px solid #3a4769; display: grid; place-items: center; font-size: calc(30px * var(--zoom)); }
+.says { background: #fff; color: var(--ink); border-radius: 4px 16px 16px 16px; padding: 12px 14px; box-shadow: 0 8px 30px #0006;
+        border-left: 5px solid var(--muted); position: relative; }
+.says.code { border-left-color: var(--code); } .says.hw { border-left-color: var(--hw); } .says.ok { border-left-color: var(--ok); }
+.says .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; margin-bottom: 4px; }
+.says.code .tag { color: var(--code); } .says.hw .tag { color: #b45309; } .says.ok .tag { color: #15803d; }
+.says p { margin: 0; font-size: calc(16px * var(--zoom)); }
+.says .acts { display: flex; gap: 8px; margin-top: 10px; }
+.says .acts button { font-size: 13px; padding: 4px 10px; }
+.says .x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 16px; }
+
+/* ---- wiring tools (only in the Wiring view) ---- */
+.benchbar { position: absolute; left: 22px; bottom: 16px; z-index: 4; display: flex; gap: 14px; align-items: center; background: #0009;
+            border: 1px solid var(--stage-line); border-radius: 12px; padding: 8px 14px; font-size: 13px; color: #c7d2e8; }
+.benchbar input { vertical-align: middle; }
+.benchbar button { background: transparent; color: #c7d2e8; border-color: #3a4769; font-size: 13px; padding: 4px 10px; }
+
+/* ---- telemetry strip under the stage ---- */
+.strip { display: flex; gap: 26px; align-items: center; padding: 10px 22px; background: #0b0f19; border-top: 1px solid var(--stage-line);
+         font-size: 13px; color: #9aa7c2; min-height: 54px; flex-wrap: wrap; }
+.strip b { color: #fff; font-family: var(--mono); font-weight: 600; }
+.meter { display: flex; align-items: center; gap: 8px; }
+.bar { width: 90px; height: 8px; border-radius: 4px; background: #222c45; overflow: hidden; position: relative; }
+.bar i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--ok); }
+.bar.center::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #556; }
+.bar i.low, .bar i.rev { background: #ef4444; }
+.eyes { display: flex; gap: 4px; } .eyes span { width: 16px; height: 16px; border-radius: 3px; background: #2a3550; border: 1px solid #3a4769; }
+.eyes span.on { background: #f8fafc; }
+
+/* ---- side panel: code + robot chat ---- */
+.side { display: grid; grid-template-rows: 1fr 1fr; min-height: 0; border-left: 1px solid var(--line); background: #fff; }
+.pane { display: flex; flex-direction: column; min-height: 0; }
+.pane-h { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 13px; }
+.pane-h .tabs button { border: 0; background: transparent; color: var(--muted); padding: 4px 8px; font-weight: 600; }
+.pane-h .tabs button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); border-radius: 0; }
+.pane-h .reset { margin-left: auto; font-size: 12px; padding: 2px 8px; color: var(--muted); }
+.editor { flex: 1; display: flex; min-height: 0; background: #fbfcfe; }
+#gutter { margin: 0; padding: 10px 6px; min-width: 38px; text-align: right; color: #a3abbb; font: 12.5px/1.55 var(--mono); background: #f2f4f8; overflow: hidden; }
+#gutter .bad { color: #fff; background: var(--code); border-radius: 3px; display: inline-block; width: 100%; }
+#code { flex: 1; border: 0; outline: 0; resize: none; padding: 10px; font: 12.5px/1.55 var(--mono); background: transparent; white-space: pre; overflow: auto; color: #1f2937; }
+#serial { flex: 1; margin: 0; padding: 10px; font: 12px/1.5 var(--mono); background: #0f1420; color: #9fb0cf; overflow: auto; }
+.goals { border-bottom: 1px solid var(--line); font-size: 13px; padding: 6px 14px; background: #fff; }
+.goals summary { cursor: pointer; color: var(--muted); }
+.goals ul { margin: 6px 0 2px; padding-left: 18px; } .goals li { margin: 2px 0; }
+.chat { flex: 1; overflow: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--paper-2); }
+.msg { display: grid; grid-template-columns: 32px 1fr; gap: 8px; }
+.msg .av { width: 32px; height: 32px; border-radius: 10px; background: #222c45; display: grid; place-items: center; font-size: 18px; }
+.msg .body { background: #fff; border-radius: 4px 12px 12px 12px; padding: 9px 11px; border-left: 4px solid var(--line); font-size: 14px; }
+.msg.code .body { border-left-color: var(--code); } .msg.hw .body { border-left-color: var(--hw); } .msg.ok .body { border-left-color: var(--ok); }
+.msg .meta { font-size: 11px; color: var(--muted); margin-bottom: 2px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+.msg.code .meta { color: var(--code); } .msg.hw .meta { color: #b45309; } .msg.ok .meta { color: #15803d; }
+.msg .acts { display: flex; gap: 6px; margin-top: 8px; }
+.msg .acts button { font-size: 12px; padding: 3px 9px; }
+.answer { margin-top: 8px; background: var(--code-bg); border-radius: 8px; padding: 7px 9px; font-size: 13px; }
+.msg.hw .answer { background: var(--hw-bg); }
+code { font-family: var(--mono); font-size: 12.5px; background: #eef1f6; padding: 0 4px; border-radius: 4px; }
+.empty { color: var(--muted); text-align: center; margin: auto; font-size: 14px; max-width: 300px; }
+
+/* ---- wiring view: click a wire to unplug it; suspects pulse ---- */
+.wire { fill: none; stroke-width: 4; stroke-linecap: round; }
+.wire.off { stroke-dasharray: 7 6; opacity: .55; }
+.wire-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: pointer; }
+.wire-hit:hover + .wire, .wire.hover { stroke-width: 6; }
+.wire.suspect { stroke-width: 7; animation: pulse 1s infinite; }
+.part.suspect { animation: glow 1s infinite; }
+.hwk .wire.suspect, .hwk .part.suspect { --pc: var(--hw); }
+@keyframes pulse { 50% { stroke: var(--pc); filter: drop-shadow(0 0 8px var(--pc)); } }
+@keyframes glow { 50% { filter: drop-shadow(0 0 14px var(--pc)); } }
+.pin { fill: #d7dbe3; stroke: #4a5570; stroke-width: 1; pointer-events: none; }
+.pinlbl { font: 9px var(--mono); fill: #fff; pointer-events: none; }
+.partlbl { font: 700 12px system-ui; fill: #fff; letter-spacing: .5px; pointer-events: none; }
+
+/* ---- overlay: session report ---- */
+.overlay { position: fixed; inset: 0; background: #0b1020cc; display: grid; place-items: center; z-index: 20; }
+.card { background: #fff; border-radius: 16px; width: min(760px, 92vw); max-height: 88vh; overflow: auto; padding: 24px 28px; }
+.card h2 { margin: 0 0 4px; } .card .sub { color: var(--muted); margin-bottom: 16px; }
+.card table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 18px; }
+.card th, .card td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+.card th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; }
+.pill.code { background: var(--code-bg); color: var(--code); } .pill.hw { background: var(--hw-bg); color: #b45309; }
+.row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #141a26; color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 30; }
+</style>
+</head>
+<body>
+
+<!-- =====================================================================
+     TOP BAR: project switcher, student, present mode, run/stop, end
+     ===================================================================== -->
+<header>
+  <div class="logo">RDK<span>.</span></div>
+  <div class="projects" id="projects">
+    <button data-p="car">🚗 Car</button>
+    <button data-p="lf">〰️ Line follower</button>
+    <button data-p="bal">🤸 Self-balancer</button>
+  </div>
+  <span class="badge">MOCKUP</span>
+  <div class="spacer"></div>
+  <span class="who"><b>Aarav</b> · session 3 · <span id="clock">00:00</span></span>
+  <label class="switch" id="sw-zoom"><i></i>Present</label>
+  <button id="run">▶ Run</button>
+  <button id="end">End session</button>
+</header>
+
+<main>
+  <!-- ===================================================================
+       STAGE: the robot, big. Two views of the same robot.
+       =================================================================== -->
+  <section class="stage">
+    <div class="stage-views">
+      <button data-v="world" class="on">World</button>
+      <button data-v="wiring">Wiring</button>
+    </div>
+    <div class="status" id="status">Stopped</div>
+    <div class="canvas-wrap">
+      <svg id="world" class="view" viewBox="0 0 900 520"></svg>
+      <svg id="wiring" class="view hidden" viewBox="0 0 900 520"></svg>
+      <div class="bubble gone" id="bubble">
+        <div class="face" id="face">🙂</div>
+        <div class="says" id="says"><button class="x" id="says-x" title="Hide">×</button>
+          <div class="tag" id="says-tag"></div><p id="says-text"></p><div class="acts" id="says-acts"></div></div>
+      </div>
+      <div class="benchbar hidden" id="benchbar">
+        <span>Click a wire to unplug or plug it back in.</span>
+        <label>🔋 Battery <input type="range" id="bat" min="4.5" max="8.4" step="0.1"> <b id="bat-v"></b></label>
+        <button id="wires-reset">Reset wiring</button>
+      </div>
+    </div>
+    <div class="strip" id="strip"></div>
+  </section>
+
+  <!-- ===================================================================
+       SIDE: the student's code, and the conversation with the robot
+       =================================================================== -->
+  <aside class="side">
+    <div class="pane">
+      <div class="pane-h"><span class="tabs"><button class="on" data-t="code">main.cpp</button><button data-t="serial">Serial</button></span>
+        <button class="reset" id="code-reset" title="Put the starter code back">Reset code</button></div>
+      <div class="editor" id="editor-wrap"><pre id="gutter"></pre><textarea id="code" spellcheck="false"></textarea></div>
+      <pre id="serial" class="hidden"></pre>
+    </div>
+    <div class="pane">
+      <div class="pane-h">🤖 Your robot <span style="color:var(--muted);font-weight:400">— hints first, answers stay hidden</span></div>
+      <details class="goals" id="goals"><summary id="goals-sum">GOALs I read</summary><ul id="goals-list"></ul></details>
+      <div class="chat" id="chat"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="overlay hidden" id="ov"><div class="card" id="ov-card"></div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script>
+// =========================================================================
+// 1. STARTER SKETCHES
+// All three work as they are. Students change them; nothing is planted.
+// =========================================================================
+const PROJECTS = {
+  car: { title: "Car", sketch: `// ═══ PROJECT ═════════════════════════════════════
+// Car: drive forward, turn left, turn right, stop.
+
+#include <RDK.h>
+
+// ═══ SETTINGS ════════════════════════════════════
+const int SPEED = 200;          // how fast to drive (0-255)
+
+// ═══ BEHAVIOURS ══════════════════════════════════
+// GOAL: drive the car forward
+// HOW:  both wheels forward
+void goForward() {
+  RDK_FN();
+  digitalWrite(RDK_IN1, HIGH);  digitalWrite(RDK_IN2, LOW);   // left wheel
+  digitalWrite(RDK_IN3, HIGH);  digitalWrite(RDK_IN4, LOW);   // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: turn the car left on the spot
+// HOW:  left wheel backward, right wheel forward
+void goLeft() {
+  RDK_FN();
+  digitalWrite(RDK_IN1, LOW);   digitalWrite(RDK_IN2, HIGH);  // left wheel
+  digitalWrite(RDK_IN3, HIGH);  digitalWrite(RDK_IN4, LOW);   // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: turn the car right on the spot
+// HOW:  left wheel forward, right wheel backward
+void goRight() {
+  RDK_FN();
+  digitalWrite(RDK_IN1, HIGH);  digitalWrite(RDK_IN2, LOW);   // left wheel
+  digitalWrite(RDK_IN3, LOW);   digitalWrite(RDK_IN4, HIGH);  // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: stop both wheels
+void stopCar() {
+  RDK_FN();
+  analogWrite(RDK_ENA, 0);  analogWrite(RDK_ENB, 0);
+}
+
+// ═══ SETUP (runs once) ═══════════════════════════
+void setup() {
+  rdk.begin();                  // connect to the supervisor
+}
+
+// ═══ LOOP (runs forever) ═════════════════════════
+void loop() {
+  goForward(); delay(2000);
+  goLeft();    delay(1000);
+  goForward(); delay(1500);
+  goRight();   delay(1000);
+  stopCar();   delay(1000);
+}` },
+  lf: { title: "Line follower", sketch: `// ═══ PROJECT ═════════════════════════════════════
+// Line follower: follow a black line using a bar of 5 IR sensors.
+
+#include <RDK.h>
+
+// ═══ SETTINGS ════════════════════════════════════
+const int   BASE_SPEED = 150;   // cruising speed (0-255)
+const float STEER      = 45;    // how hard to steer back to the line
+
+// ═══ BEHAVIOURS ══════════════════════════════════
+// GOAL: work out where the line is under the sensor bar
+// HOW:  negative = line on my left, 0 = centre, positive = on my right
+float linePosition() {
+  RDK_FN();
+  int weight[5] = { -2, -1, 0, 1, 2 };   // far left ... far right
+  float sum = 0;  int seen = 0;
+  for (int i = 0; i < 5; i++) {
+    if (rdk.lineSensor(i)) { sum += weight[i]; seen++; }
+  }
+  return seen ? sum / seen : 0;
+}
+
+// GOAL: follow the line, steering back towards it
+// HOW:  line on my right -> left wheel faster than right
+void followLine() {
+  RDK_FN();
+  float pos = linePosition();
+  rdk.drive(BASE_SPEED + STEER * pos, BASE_SPEED - STEER * pos);
+}
+
+// ═══ SETUP (runs once) ═══════════════════════════
+void setup() {
+  rdk.begin();                  // connect to the supervisor
+}
+
+// ═══ LOOP (runs forever) ═════════════════════════
+void loop() {
+  followLine();
+  delay(10);
+}` },
+  bal: { title: "Self-balancer", sketch: `// ═══ PROJECT ═════════════════════════════════════
+// Self-balancing robot: stay upright on two wheels.
+
+#include <RDK.h>
+
+// ═══ SETTINGS ════════════════════════════════════
+const float KP = 30;            // push back harder the more I lean
+const float KD = 6;             // ...and the faster I'm falling
+
+// ═══ BEHAVIOURS ══════════════════════════════════
+// GOAL: read how far I'm leaning forward, in degrees
+float readTilt() {
+  RDK_FN();
+  return rdk.pitchDegrees();
+}
+
+// GOAL: stay upright
+// HOW:  when I lean forward, drive the wheels forward to catch myself
+void balance() {
+  RDK_FN();
+  float angle = readTilt();
+  float rate  = rdk.pitchRate();
+  float push  = KP * angle + KD * rate;
+  rdk.drive(push, push);
+}
+
+// ═══ SETUP (runs once) ═══════════════════════════
+void setup() {
+  rdk.begin();                  // connect to the supervisor
+}
+
+// ═══ LOOP (runs forever) ═════════════════════════
+void loop() {
+  balance();
+  delay(5);
+}` },
+};
+
+// =========================================================================
+// 2. SMALL HELPERS
+// =========================================================================
+const $ = (s) => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, str, attrs = {}) {
+  const t = el("text", { x, y, "text-anchor": "middle", ...attrs }, parent); t.textContent = str; return t;
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), 3000);
+}
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const pct = (v) => Math.round(Math.abs(v) * 100) + "%";
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+
+// =========================================================================
+// 3. READING THE SKETCH
+// A tiny reader for the starter-sketch style: consts, functions with their
+// GOAL comment, pin writes, rdk.drive(...) and simple maths. It turns the
+// code into something the made-up physics can run.
+// =========================================================================
+const PIN = { RDK_ENA: 5, RDK_ENB: 6, RDK_IN1: 7, RDK_IN2: 8, RDK_IN3: 9, RDK_IN4: 10 };
+
+function readSketch(src) {
+  const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const consts = {};
+  for (const m of noComments(src).matchAll(/const\s+(?:int|float|long)\s+(\w+)\s*=\s*(-?[\d.]+)\s*;/g)) consts[m[1]] = +m[2];
+  const fns = {};
+  const lines = src.split("\n");
+  for (const m of src.matchAll(/^[ \t]*(?:void|float|int|bool)\s+(\w+)\s*\([^)]*\)\s*\{/gm)) {
+    let depth = 0, i = m.index + m[0].length - 1;
+    for (; i < src.length; i++) { if (src[i] === "{") depth++; else if (src[i] === "}" && --depth === 0) break; }
+    const line = src.slice(0, m.index).split("\n").length;
+    let goal = "", how = "";
+    for (let j = line - 2; j >= 0 && lines[j].trim().startsWith("//"); j--) {
+      const g = lines[j].match(/GOAL:\s*(.*)/), h = lines[j].match(/HOW:\s*(.*)/);
+      if (g) goal = g[1].trim(); if (h) how = h[1].trim();
+    }
+    fns[m[1]] = { name: m[1], line, goal, how, body: noComments(src.slice(m.index + m[0].length, i)) };
+  }
+  if (!fns.loop) throw new Error("I can't find loop()");
+  return { consts, fns };
+}
+// Turn a maths expression from the sketch into a JS function of the named variables.
+function expr(code, consts, vars) {
+  let e = code.replace(/\b[A-Za-z_]\w*\b/g, (w) => {
+    if (w in consts) return `(${consts[w]})`;
+    if (vars.includes(w)) return w;
+    throw new Error(`I don't know what “${w}” is`);
+  });
+  if (!/^[\w\s+\-*/().]*$/.test(e)) throw new Error(`I can't read “${code.trim()}”`);
+  return new Function(...vars, `return (${e});`);
+}
+// The robot's own reading of a GOAL line (the real app also asks an AI).
+function goalKind(goal) {
+  const t = goal.toLowerCase();
+  if (/\bstop\b|\bhalt\b|\bbrake\b/.test(t)) return "stop";
+  if (/\bleft\b/.test(t)) return "left";
+  if (/\bright\b/.test(t)) return "right";
+  if (/backward|reverse|\bback\b/.test(t)) return "backward";
+  if (/forward|ahead|straight/.test(t)) return "forward";
+  return "";
+}
+const GOAL_WORDS = { forward: "drive forward", backward: "drive backward", left: "turn left", right: "turn right", stop: "stop" };
+
+// One program per project: what the physics needs from the code.
+const COMPILE = {
+  car(src) {
+    const s = readSketch(src), program = { fns: {}, steps: [], goals: [] };
+    for (const f of Object.values(s.fns)) {
+      const ops = [];
+      for (const m of f.body.matchAll(/(digitalWrite|analogWrite)\s*\(\s*(\w+)\s*,\s*([^)]*)\)/g)) {
+        const pin = PIN[m[2]] ?? +m[2];
+        const v = m[1] === "digitalWrite" ? (m[3].trim() === "HIGH" ? 1 : 0) : clamp(expr(m[3], s.consts, [])(), 0, 255);
+        ops.push([pin, m[1] === "digitalWrite" ? "d" : "a", v]);
+      }
+      program.fns[f.name] = { ...f, ops, kind: goalKind(f.goal) };
+      if (f.goal && f.name !== "loop" && f.name !== "setup") program.goals.push(f);
+    }
+    for (const st of s.fns.loop.body.split(";").map((x) => x.trim()).filter(Boolean)) {
+      let m;
+      if ((m = st.match(/^(\w+)\s*\(\s*\)$/))) {
+        if (!program.fns[m[1]]) throw new Error(`loop() calls ${m[1]}(), which doesn't exist`);
+        program.steps.push({ fn: m[1], ms: 0 });
+      } else if ((m = st.match(/^delay\s*\((.+)\)$/))) {
+        if (program.steps.length) program.steps.at(-1).ms += expr(m[1], s.consts, [])();
+      }
+    }
+    if (!program.steps.some((x) => x.ms > 0)) throw new Error("loop() needs delay()s between the moves");
+    return program;
+  },
+  lf(src) {
+    const s = readSketch(src), lp = s.fns.linePosition, fl = s.fns.followLine;
+    if (!lp || !fl) throw new Error("I need linePosition() and followLine()");
+    const w = lp.body.match(/weight\s*\[\s*5\s*\]\s*=\s*\{([^}]*)\}/);
+    if (!w) throw new Error("linePosition() needs its weight[5] list");
+    const d = fl.body.match(/rdk\.drive\s*\(([^,]+),([^)]+)\)/);
+    if (!d) throw new Error("followLine() needs rdk.drive(left, right)");
+    return { weights: w[1].split(",").map((x) => +x.trim()), left: expr(d[1], s.consts, ["pos"]), right: expr(d[2], s.consts, ["pos"]),
+             steer: s.consts.STEER ?? 0, fns: s.fns, goals: Object.values(s.fns).filter((f) => f.goal) };
+  },
+  bal(src) {
+    const s = readSketch(src), b = s.fns.balance, rt = s.fns.readTilt;
+    if (!b || !rt) throw new Error("I need readTilt() and balance()");
+    const p = b.body.match(/float\s+push\s*=\s*([^;]+);/);
+    if (!p) throw new Error("balance() needs a line “float push = …;”");
+    return { push: expr(p[1], s.consts, ["angle", "rate"]), radians: /pitchRadians/.test(rt.body), kp: s.consts.KP,
+             fns: s.fns, goals: Object.values(s.fns).filter((f) => f.goal) };
+  },
+};
+
+// =========================================================================
+// 4. THE KIT: wires, battery, L298N, motors
+// Same electrical rules as the real simulator (rdk/wiring.py), simplified:
+// a pin only counts if its wire is plugged in, the driver needs a common
+// ground and the battery, the battery sags under load, and a motor needs
+// about 1.5 V to start turning.
+// =========================================================================
+const NOMINAL_V = 7.6;
+function kitWires(p) {
+  const w = [
+    ["nano.D5", "drv.ENA", "#a855f7", "ctrl"], ["nano.D7", "drv.IN1", "#22c55e", "ctrl"], ["nano.D8", "drv.IN2", "#14b8a6", "ctrl"],
+    ["nano.D9", "drv.IN3", "#f97316", "ctrl"], ["nano.D10", "drv.IN4", "#a16207", "ctrl"], ["nano.D6", "drv.ENB", "#ec4899", "ctrl"],
+    ["nano.GND1", "drv.GND", "#475569", "gnd"],
+    ["bat.+", "drv.12V", "#ef4444", "bat"], ["bat.-", "drv.GND", "#475569", "bat"],
+    ["drv.OUT1", "ml.M+", "#fb923c", "ml"], ["drv.OUT2", "ml.M-", "#92400e", "ml"],
+    ["drv.OUT3", "mr.M+", "#fb923c", "mr"], ["drv.OUT4", "mr.M-", "#92400e", "mr"],
+  ];
+  if (p === "lf") {
+    w.push(["nano.5V", "ir.VCC", "#ef4444", "irp"], ["nano.GND2", "ir.GND", "#475569", "irp"]);
+    ["A0", "A1", "A2", "A3", "A4"].forEach((a, i) => w.push(["nano." + a, "ir.S" + (i + 1), ["#38bdf8", "#facc15", "#4ade80", "#f472b6", "#c084fc"][i], "s" + (i + 1)]));
+  }
+  if (p === "bal") w.push(["nano.5V", "mpu.VCC", "#ef4444", "mpup"], ["nano.GND2", "mpu.GND", "#475569", "mpup"],
+                          ["nano.A5", "mpu.SCL", "#facc15", "i2c"], ["nano.A4", "mpu.SDA", "#38bdf8", "i2c"]);
+  return w.map(([a, b, color, group]) => ({ a, b, color, group, key: a + ">" + b }));
+}
+const plugged = (a, b) => !cur().off.has(a + ">" + b);
+
+// What the code commands each wheel to do (signed duty, -1..1), from pin states.
+function commanded(pins) {
+  const side = (ena, in1, in2) => (pins[in1] && !pins[in2] ? 1 : !pins[in1] && pins[in2] ? -1 : 0) * (pins[ena] || 0) / 255;
+  return [side(5, 7, 8), side(6, 9, 10)];
+}
+// What the wheels actually do, through the wiring and the battery. Returns speeds -1..1.
+function wheelsFromPins(pins, vbat = cur().vbat, checkWires = true) {
+  const ok = (a, b) => !checkWires || plugged(a, b);
+  const ground = ok("nano.GND1", "drv.GND"), power = ok("bat.+", "drv.12V") && ok("bat.-", "drv.GND");
+  const seen = {};                                    // what the driver sees on each input
+  for (const [pin, name] of [[5, "ENA"], [7, "IN1"], [8, "IN2"], [6, "ENB"], [9, "IN3"], [10, "IN4"]])
+    seen[pin] = ground && ok("nano.D" + pin, "drv." + name) ? pins[pin] || 0 : 0;
+  const [cl, cr] = commanded(seen);
+  const out = [cl, cr], motorOk = [ok("drv.OUT1", "ml.M+") && ok("drv.OUT2", "ml.M-"), ok("drv.OUT3", "mr.M+") && ok("drv.OUT4", "mr.M-")];
+  let v = vbat, speeds = [0, 0];
+  for (let k = 0; k < 2; k++) {                       // twice, so battery sag feeds back
+    speeds = out.map((o, i) => {
+      if (!power || !motorOk[i]) return 0;
+      const volts = Math.max(0, v - 2) * Math.abs(o);  // L298N loses about 2 V
+      return Math.sign(o) * clamp((volts - 1.5) / 5, 0, 1);
+    });
+    v = vbat - 0.35 * speeds.filter((s) => s !== 0).length;
+  }
+  return { speeds, vload: power ? v : vbat };
+}
+function pinsFromDrive(l, r) {
+  l = clamp(l, -255, 255); r = clamp(r, -255, 255);
+  return { 5: Math.abs(l), 7: l > 0 ? 1 : 0, 8: l < 0 ? 1 : 0, 6: Math.abs(r), 9: r > 0 ? 1 : 0, 10: r < 0 ? 1 : 0 };
+}
+
+// =========================================================================
+// 5. APP STATE (one record per project, like separate tabs)
+// =========================================================================
+const S = { p: "car", running: false, view: "world", t0: Date.now(), log: [], lastTyped: 0 };
+const PS = {};
+for (const k in PROJECTS) PS[k] = { code: PROJECTS[k].sketch, off: new Set(), vbat: NOMINAL_V, active: {}, chat: [] };
+const cur = () => PS[S.p];
+
+// =========================================================================
+// 6. WORLDS AND PHYSICS
+// =========================================================================
+const W = $("#world");
+let sim = {};
+
+// ---- 6a. Car: top-down arena ----------------------------------------------
+function carSetup() {
+  W.innerHTML = "";
+  el("rect", { x: 40, y: 20, width: 820, height: 480, rx: 18, fill: "#1b2438", stroke: "#2c3a58" }, W);
+  for (let x = 80; x < 860; x += 40) el("line", { x1: x, y1: 20, x2: x, y2: 500, stroke: "#22304a" }, W);
+  for (let y = 60; y < 500; y += 40) el("line", { x1: 40, y1: y, x2: 860, y2: y, stroke: "#22304a" }, W);
+  el("polyline", { id: "trail", fill: "none", stroke: "#6366f1", "stroke-opacity": .5, "stroke-width": 3 }, W);
+  const g = el("g", { id: "bot" }, W);
+  el("rect", { x: -34, y: -26, width: 68, height: 52, rx: 10, fill: "#6366f1" }, g);
+  el("rect", { x: -24, y: -34, width: 26, height: 9, rx: 3, fill: "#0b0f19" }, g);
+  el("rect", { x: -24, y: 25, width: 26, height: 9, rx: 3, fill: "#0b0f19" }, g);
+  eyesAt(g, 22, 10);
+  sim = { x: 450, y: 300, h: -Math.PI / 2, trail: [], t: 0, wl: 0, wr: 0, pins: {}, step: -1, stepT: 0, samples: [], vload: NOMINAL_V };
+  pose();
+}
+function eyesAt(g, x, dy) {
+  for (const y of [-dy, dy]) { el("circle", { cx: x, cy: y, r: 6, fill: "#fff" }, g); el("circle", { cx: x + 2, cy: y, r: 3, fill: "#0b0f19" }, g); }
+}
+function carStep(dt) {
+  const prog = S.prog;
+  sim.t += dt; sim.stepT += dt;
+  const st = prog.steps[sim.step];
+  if (sim.step < 0 || sim.stepT * 1000 >= st.ms) {          // next line of loop()
+    sim.step = (sim.step + 1) % prog.steps.length; sim.stepT = 0;
+    if (sim.step === 0 && sim.t > 0.1) watchCar();           // a full loop() has run: look back at it
+    const f = prog.fns[prog.steps[sim.step].fn];
+    for (const [pin, kind, v] of f.ops) sim.pins[pin] = kind === "d" ? v : v;
+    serial(`#RDK1 FN fn=${f.name}`);
+  }
+  const fn = prog.steps[sim.step].fn;
+  const { speeds: [tl, tr], vload } = wheelsFromPins(sim.pins);
+  sim.vload = vload;
+  const k = Math.min(1, dt * 8);
+  sim.wl += (tl - sim.wl) * k; sim.wr += (tr - sim.wr) * k;
+  const v = (sim.wl + sim.wr) / 2 * 200, w = (sim.wl - sim.wr) * 2.6;
+  sim.h += w * dt;
+  sim.x += Math.cos(sim.h) * v * dt; sim.y += Math.sin(sim.h) * v * dt;
+  if (sim.x < 70 || sim.x > 830 || sim.y < 50 || sim.y > 470) { sim.x = 450; sim.y = 300; sim.trail = []; }
+  if (sim.stepT > 0.35) {
+    const [cl, cr] = commanded(sim.pins), [el_, er] = wheelsFromPins(sim.pins, NOMINAL_V, false).speeds;
+    sim.samples.push({ fn, cl, cr, ol: tl, or: tr, el: el_, er, vload });
+  }
+  pose();
+  strip([battery(vload), wheel("Left wheel", sim.wl), wheel("Right wheel", sim.wr), running(fn + "()")]);
+}
+
+// ---- 6b. Line follower: top-down track, 5-sensor bar ----------------------
+const TRACK = "M 230 110 L 640 110 A 150 150 0 0 1 640 410 L 480 410 C 400 410 410 300 330 300 L 250 300 A 110 110 0 0 1 230 110 Z";
+function lfSetup() {
+  W.innerHTML = "";
+  el("rect", { x: 40, y: 20, width: 820, height: 480, rx: 18, fill: "#eef1e6" }, W);
+  const path = el("path", { d: TRACK, fill: "none", stroke: "#141a26", "stroke-width": 16, "stroke-linejoin": "round" }, W);
+  const len = path.getTotalLength(), pts = [];
+  for (let i = 0; i < 600; i++) { const q = path.getPointAtLength(len * i / 600); pts.push([q.x, q.y]); }
+  el("polyline", { id: "trail", fill: "none", stroke: "#6366f1", "stroke-opacity": .55, "stroke-width": 3 }, W);
+  const g = el("g", { id: "bot" }, W);
+  el("rect", { x: -30, y: -24, width: 52, height: 48, rx: 10, fill: "#6366f1" }, g);
+  el("rect", { x: -22, y: -31, width: 22, height: 8, rx: 3, fill: "#0b0f19" }, g);
+  el("rect", { x: -22, y: 23, width: 22, height: 8, rx: 3, fill: "#0b0f19" }, g);
+  el("rect", { x: 24, y: -32, width: 12, height: 64, rx: 3, fill: "#0b0f19" }, g);
+  for (let i = 0; i < 5; i++) el("circle", { id: "eye" + i, cx: 30, cy: -26 + i * 13, r: 4.5, fill: "#3a4769" }, g);
+  eyesAt(g, 6, 9);
+  sim = { pts, x: 300, y: 110, h: 0, trail: [], lost: 0, reads: [0, 0, 0, 0, 0], pos: 0, wl: 0, wr: 0, samples: [], t: 0, lastWatch: 0, vload: NOMINAL_V, resets: 0 };
+  pose();
+}
+function nearTrack(x, y) {
+  let best = 1e9;
+  for (const [px, py] of sim.pts) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < best) best = d; }
+  return Math.sqrt(best);
+}
+function lfStep(dt) {
+  const prog = S.prog;
+  sim.t += dt;
+  // the sensors: what is really under them, and what reaches the Nano
+  const fx = sim.x + Math.cos(sim.h) * 30, fy = sim.y + Math.sin(sim.h) * 30;
+  const truly = [], powered = plugged("nano.5V", "ir.VCC") && plugged("nano.GND2", "ir.GND");
+  for (let i = 0; i < 5; i++) {
+    const off = -26 + i * 13, sx = fx - Math.sin(sim.h) * off, sy = fy + Math.cos(sim.h) * off;
+    truly[i] = nearTrack(sx, sy) < 9 ? 1 : 0;
+    sim.reads[i] = truly[i] && powered && plugged("nano.A" + i, "ir.S" + (i + 1)) ? 1 : 0;
+  }
+  // the student's code: linePosition() then followLine()
+  let sum = 0, seen = 0;
+  sim.reads.forEach((on, i) => { if (on) { sum += prog.weights[i]; seen++; } });
+  sim.pos = seen ? sum / seen : 0;
+  const pins = pinsFromDrive(prog.left(sim.pos), prog.right(sim.pos));
+  const { speeds: [tl, tr], vload } = wheelsFromPins(pins);
+  sim.vload = vload;
+  const k = Math.min(1, dt * 8);
+  sim.wl += (tl - sim.wl) * k; sim.wr += (tr - sim.wr) * k;
+  sim.h += (sim.wl - sim.wr) * 7.5 * dt;
+  const v = (sim.wl + sim.wr) / 2 * 300;
+  sim.x += Math.cos(sim.h) * v * dt; sim.y += Math.sin(sim.h) * v * dt;
+  // where the line really is (for the robot's own judgement afterwards)
+  let tsum = 0, tseen = 0; truly.forEach((on, i) => { if (on) { tsum += [-2, -1, 0, 1, 2][i]; tseen++; } });
+  const [cl, cr] = commanded(pins), [el_, er] = wheelsFromPins(pins, NOMINAL_V, false).speeds;
+  sim.samples.push({ truly: [...truly], reads: [...sim.reads], truePos: tseen ? tsum / tseen : null, cl, cr, ol: tl, or: tr, el: el_, er, vload });
+  if (sim.samples.length > 400) sim.samples.shift();
+  sim.lost = tseen ? 0 : sim.lost + dt;
+  if (sim.lost > 1.5 || sim.x < 40 || sim.x > 860 || sim.y < 20 || sim.y > 500) {
+    watchLf(true);                                            // it left the line: look back at why
+    sim.x = 300; sim.y = 110; sim.h = 0; sim.lost = 0; sim.trail = []; sim.resets++;
+    toast("I lost the line — putting me back at the start.");
+  } else if (sim.t - sim.lastWatch > 6) watchLf(false);
+  for (let i = 0; i < 5; i++) $("#eye" + i).setAttribute("fill", sim.reads[i] ? "#fde047" : "#3a4769");
+  pose();
+  const eyes = `<div class="meter">Sensor bar <div class="eyes">${sim.reads.map((e) => `<span class="${e ? "on" : ""}"></span>`).join("")}</div></div>`;
+  strip([battery(vload), eyes, `<div class="meter">Line position <b>${seen ? (sim.pos > 0 ? "+" : "") + sim.pos.toFixed(1) : "none"}</b></div>`,
+         wheel("Left wheel", sim.wl), wheel("Right wheel", sim.wr), running("followLine()")]);
+}
+
+// ---- 6c. Self-balancer: side view, inverted pendulum ------------------------
+function balSetup() {
+  W.innerHTML = "";
+  el("rect", { x: 40, y: 430, width: 820, height: 70, fill: "#1b2438" }, W);
+  el("line", { x1: 40, y1: 430, x2: 860, y2: 430, stroke: "#3a4769", "stroke-width": 3 }, W);
+  for (let x = 60; x < 860; x += 40) el("line", { x1: x, y1: 432, x2: x - 14, y2: 450, stroke: "#2c3a58", "stroke-width": 2 }, W);
+  const g = el("g", { id: "bot" }, W);
+  const body = el("g", { id: "body" }, g);
+  el("rect", { x: -26, y: -190, width: 52, height: 190, rx: 10, fill: "#6366f1" }, body);
+  el("rect", { x: -18, y: -120, width: 36, height: 50, rx: 4, fill: "#0b5394" }, body);
+  el("rect", { x: -14, y: -60, width: 28, height: 18, rx: 3, fill: "#1565c0" }, body);
+  el("rect", { x: -20, y: -36, width: 40, height: 26, rx: 4, fill: "#43a047" }, body);
+  el("circle", { cx: -9, cy: -160, r: 8, fill: "#fff" }, body); el("circle", { cx: 9, cy: -160, r: 8, fill: "#fff" }, body);
+  el("circle", { cx: -7, cy: -160, r: 4, fill: "#0b0f19" }, body); el("circle", { cx: 11, cy: -160, r: 4, fill: "#0b0f19" }, body);
+  el("path", { d: "M -10 -142 Q 0 -134 10 -142", stroke: "#fff", "stroke-width": 3, fill: "none", id: "mouth" }, body);
+  const wh = el("g", { id: "wheel" }, g);
+  el("circle", { cx: 0, cy: 0, r: 38, fill: "#0b0f19", stroke: "#3a4769", "stroke-width": 4 }, wh);
+  el("line", { x1: -30, y1: 0, x2: 30, y2: 0, stroke: "#556", "stroke-width": 4 }, wh);
+  el("line", { x1: 0, y1: -30, x2: 0, y2: 30, stroke: "#556", "stroke-width": 4 }, wh);
+  sim = { th: 0.03, om: 0, x: 0, v: 0, spin: 0, t: 0, fallen: 0, upright: 0, angle: 0, rate: 0, push: 0, samples: [], vload: NOMINAL_V, nudgeAt: 3 };
+  balDraw();
+}
+function balStep(dt) {
+  const prog = S.prog;
+  sim.t += dt;
+  const sensorOk = ["mpu.VCC", "mpu.GND", "mpu.SCL", "mpu.SDA"].every((p) => plugged(p === "mpu.VCC" ? "nano.5V" : p === "mpu.GND" ? "nano.GND2" : p === "mpu.SCL" ? "nano.A5" : "nano.A4", p));
+  if (sim.fallen) {
+    sim.fallen += dt;
+    if (sim.fallen > 2.5) { Object.assign(sim, { th: 0.03, om: 0, x: 0, v: 0, fallen: 0, upright: 0, samples: [], nudgeAt: sim.t + 3 }); toast("Standing the robot back up."); }
+  } else {
+    for (let n = 0; n < 10; n++) {
+      const h = dt / 10;
+      if (sensorOk) { sim.angle = prog.radians ? sim.th : sim.th * 57.3; sim.rate = sim.om * 57.3; }   // else: last reading stays
+      const push = clamp(prog.push(sim.angle, sim.rate), -255, 255);
+      const { speeds, vload } = wheelsFromPins(pinsFromDrive(push, push));
+      const full = wheelsFromPins(pinsFromDrive(255, 255), NOMINAL_V, false).speeds[0];
+      const acc = (speeds[0] + speeds[1]) / 2 / full * 4.6;   // how hard the wheels really push (m/s²)
+      sim.push = push; sim.vload = vload;
+      const a = 9.8 * Math.sin(sim.th) - acc * Math.cos(sim.th);
+      sim.om += a * h; sim.th += sim.om * h;
+      sim.v += acc * h; sim.v *= 0.995; sim.x += sim.v * h;
+    }
+    if (sim.t > sim.nudgeAt) { sim.om += 0.35 * (Math.random() < .5 ? -1 : 1); sim.nudgeAt = sim.t + 3; }   // a small bump every 3 s
+    sim.samples.push({ th: sim.th * 57.3, angle: sim.angle, push: sim.push, vload: sim.vload, sensorOk });
+    if (sim.samples.length > 200) sim.samples.shift();
+    if (Math.abs(sim.th) > 1.2) { watchBal(true); sim.fallen = 0.01; sim.th = Math.sign(sim.th) * 1.45; sim.om = 0; }
+    sim.upright = sim.fallen ? 0 : sim.upright + dt;
+    if (sim.upright > 8 && !sim.okSaid) { sim.okSaid = true; watchBal(false); }
+  }
+  if (Math.abs(sim.x) > 3) { sim.x = Math.sign(sim.x) * 3; sim.v = 0; }
+  sim.spin += sim.v * dt * 3;
+  balDraw();
+  strip([battery(sim.vload), `<div class="meter">Tilt <b>${(sim.th * 57.3).toFixed(1)}°</b></div>`,
+         `<div class="meter">readTilt() <b>${sim.angle.toFixed(prog.radians ? 2 : 1)}</b></div>`,
+         wheel("Wheel push", sim.push / 255), `<div class="meter">Upright for <b>${sim.fallen ? "fallen" : sim.upright.toFixed(1) + " s"}</b></div>`]);
+}
+function balDraw() {
+  $("#bot").setAttribute("transform", `translate(${450 + sim.x * 110} 392)`);
+  $("#body").setAttribute("transform", `rotate(${sim.th * 57.3})`);
+  $("#wheel").setAttribute("transform", `rotate(${sim.spin * 57.3})`);
+  $("#mouth").setAttribute("d", sim.fallen ? "M -10 -136 Q 0 -146 10 -136" : "M -10 -142 Q 0 -134 10 -142");
+}
+
+// ---- shared bits ------------------------------------------------------------
+function pose() {
+  $("#bot").setAttribute("transform", `translate(${sim.x} ${sim.y}) rotate(${sim.h * 57.3})`);
+  const last = sim.trail.at(-1);
+  if (!last || Math.hypot(last[0] - sim.x, last[1] - sim.y) > 3) sim.trail.push([sim.x, sim.y]);
+  if (sim.trail.length > 400) sim.trail.shift();
+  $("#trail").setAttribute("points", sim.trail.map((p) => p.join(",")).join(" "));
+}
+function battery(v) {
+  return `<div class="meter">🔋 <div class="bar"><i class="${v < 6 ? "low" : ""}" style="width:${clamp((v - 4.5) / 3.9, 0, 1) * 100}%"></i></div><b>${v.toFixed(1)} V</b></div>`;
+}
+function wheel(name, v) {
+  v = clamp(v || 0, -1, 1);
+  const w = Math.abs(v) * 50, left = v >= 0 ? 50 : 50 - w;
+  return `<div class="meter">${name} <div class="bar center"><i class="${v < 0 ? "rev" : ""}" style="left:${left}%;width:${w}%"></i></div></div>`;
+}
+function running(fn) { return `<div class="meter">Running <b>${fn}</b></div>`; }
+function strip(parts) { $("#strip").innerHTML = parts.join(""); }
+function serial(line) {
+  const s = $("#serial"); s.textContent += line + "\n";
+  if (s.textContent.length > 5000) s.textContent = s.textContent.slice(-4000);
+}
+
+const SETUP = { car: carSetup, lf: lfSetup, bal: balSetup };
+const STEP = { car: carStep, lf: lfStep, bal: balStep };
+
+// =========================================================================
+// 7. WATCHING: the robot judges what it actually did
+// Same order as the real engine: first "did my body follow my commands?"
+// (hardware), then "do my commands match the GOAL?" (code). Each finding has
+// a stable id; when a later run no longer shows it, it counts as fixed.
+// =========================================================================
+const describe = (v) => Math.abs(v) < 0.05 ? "stopped" : `${v > 0 ? "forward" : "backward"} at ${pct(v)}`;
+
+// Hardware checks shared by all three projects: wheels vs commands.
+function wheelChecks(samples) {
+  const found = [], used = samples.filter((s) => Math.abs(s.el) > 0.05 || Math.abs(s.er) > 0.05);
+  if (used.length < 10) return found;
+  const dead = (o, e) => used.filter((s) => Math.abs(s[e]) > 0.05 && Math.abs(s[o]) < 0.02).length / Math.max(1, used.filter((s) => Math.abs(s[e]) > 0.05).length);
+  const weak = used.filter((s) => Math.abs(s.ol) + Math.abs(s.or) < 0.5 * (Math.abs(s.el) + Math.abs(s.er))).length / used.length;
+  const vload = used.reduce((a, s) => a + s.vload, 0) / used.length;
+  const dl = dead("ol", "el") > 0.75, dr = dead("or", "er") > 0.75;
+  if (dl && dr) found.push({ id: "hw:nowheels", kind: "hw", title: "Neither wheel moves",
+    text: "Your code is fine. You tell my wheels to turn, but neither of them moves. Something between my brain and my motors isn't connected.",
+    answer: "Check the common ground (Nano GND → L298N GND) and the battery wires to the L298N's 12V and GND.", suspects: ["gnd", "bat"] });
+  else if (dl || dr) { const side = dl ? "left" : "right";
+    found.push({ id: "hw:dead:" + side, kind: "hw", title: `The ${side} wheel doesn't move`,
+      text: `Your code is fine. My ${side} wheel doesn't move when you tell it to, but the other one does. Check the wires to my ${side} motor.`,
+      answer: dl ? "Check OUT1/OUT2 → left motor, and the ENA, IN1 and IN2 wires from D5, D7 and D8." : "Check OUT3/OUT4 → right motor, and the ENB, IN3 and IN4 wires from D6, D9 and D10.",
+      suspects: [dl ? "ml" : "mr", "ctrl"] }); }
+  else if (weak > 0.5 && vload < 6.2) found.push({ id: "hw:battery", kind: "hw", title: "Battery too weak for the motors",
+    text: "Your code is fine. I know what I want to do, but my body doesn't have enough power to follow along. Check my battery.",
+    answer: `The battery reads ${vload.toFixed(1)} V while the motors run. They need about 6.5 V or more. Charge or replace the pack.`, suspects: ["bat"] });
+  return found;
+}
+
+function watchCar() {
+  if (S.stale) return void (sim.samples = []);
+  const prog = S.prog, found = wheelChecks(sim.samples);
+  for (const [name, f] of Object.entries(prog.fns)) {
+    const ss = sim.samples.filter((s) => s.fn === name);
+    if (!f.kind || !ss.length) continue;
+    const cl = ss.reduce((a, s) => a + s.cl, 0) / ss.length, cr = ss.reduce((a, s) => a + s.cr, 0) / ss.length;
+    const ok = { forward: cl > .1 && cr > .1, backward: cl < -.1 && cr < -.1, left: cr - cl > .15, right: cl - cr > .15,
+                 stop: Math.abs(cl) < .05 && Math.abs(cr) < .05 }[f.kind];
+    if (ok) continue;
+    const told = `you told my left wheel ${describe(cl)} and my right wheel ${describe(cr)}`;
+    let q;
+    if (f.kind === "stop") q = "What did you tell each wheel to make it stop?";
+    else if ((f.kind === "left" || f.kind === "right") && Math.abs(cl - cr) < .05) q = "How do two wheels make a car turn?";
+    else if (cl === 0 && cr === 0) q = "Did you give my wheels a speed as well as a direction?";
+    else q = f.how ? `You wrote “${f.how}” — is that what the code says?` : "Which way should each wheel go?";
+    const answers = {
+      forward: "Both wheels forward: <code>IN1 HIGH, IN2 LOW</code>, <code>IN3 HIGH, IN4 LOW</code>, and a speed on <code>ENA</code> and <code>ENB</code>.",
+      backward: "Both wheels backward: <code>IN1 LOW, IN2 HIGH</code>, <code>IN3 LOW, IN4 HIGH</code>, and a speed on <code>ENA</code> and <code>ENB</code>.",
+      left: "Left wheel backward (<code>IN1 LOW, IN2 HIGH</code>) and right wheel forward (<code>IN3 HIGH, IN4 LOW</code>).",
+      right: "Left wheel forward (<code>IN1 HIGH, IN2 LOW</code>) and right wheel backward (<code>IN3 LOW, IN4 HIGH</code>).",
+      stop: "Set both speeds to 0: <code>analogWrite(RDK_ENA, 0)</code> and <code>analogWrite(RDK_ENB, 0)</code>.",
+    };
+    found.push({ id: "code:" + name, kind: "code", title: `${name}() doesn't match its GOAL`, fn: name,
+      text: `My GOAL in ${name}() says ${GOAL_WORDS[f.kind]}, but ${told}. ${q}`, answer: answers[f.kind], line: f.line });
+  }
+  sim.samples = [];
+  report(found, (id) => id.startsWith("code:") || id.startsWith("hw:"));
+}
+
+function watchLf(lostLine) {
+  sim.lastWatch = sim.t;
+  if (S.stale) return void (sim.samples = []);
+  const prog = S.prog, ss = sim.samples, found = [];   // a rolling window of the last few seconds
+  if (ss.length < 30) return;
+  // sensors that never see the line although they were over it
+  const deadEyes = [0, 1, 2, 3, 4].filter((i) => ss.filter((s) => s.truly[i]).length > 8 && !ss.some((s) => s.reads[i]));
+  if (deadEyes.length === 5) found.push({ id: "hw:irpower", kind: "hw", title: "The sensor bar is silent",
+    text: "Your code is fine. None of my line sensors ever sees the line, even when I'm right on it. Is my sensor bar powered?",
+    answer: "Check the sensor bar's VCC → 5V and GND → GND wires.", suspects: ["irp"] });
+  else for (const i of deadEyes) found.push({ id: "hw:eye" + i, kind: "hw", title: `Sensor ${i + 1} never sees the line`,
+    text: `Your code is fine. My sensor number ${i + 1} (from the left) never sees the line, even when it's right over it. Check its wire.`,
+    answer: `The wire from sensor S${i + 1} should go to Nano pin A${i}.`, suspects: ["s" + (i + 1)] });
+  found.push(...wheelChecks(ss));
+  // code: does the steering point towards the line?
+  const judged = ss.filter((s) => s.truePos !== null && Math.abs(s.truePos) >= 1 && Math.abs(s.cl - s.cr) > 0.02);
+  const away = judged.filter((s) => Math.sign(s.cl - s.cr) !== Math.sign(s.truePos)).length / Math.max(1, judged.length);
+  if (judged.length >= 8 && away > 0.6 && !deadEyes.length) {
+    const reversed = prog.weights[0] > prog.weights[4];
+    found.push({ id: "code:steer-away", kind: "code", title: "Steers away from the line", line: (reversed ? prog.fns.linePosition : prog.fns.followLine).line,
+      text: reversed ? "My GOAL says steer back towards the line, but I turn away from it. In linePosition(), which side does each weight say the line is on?"
+                     : "My GOAL says steer back towards the line, but I turn away from it. In followLine(), which wheel should go faster when the line is on my right?",
+      answer: reversed ? "The weights are in reverse order. Use <code>{ -2, -1, 0, 1, 2 }</code> so a line on the right gives a positive position."
+                       : "Use <code>rdk.drive(BASE_SPEED + STEER * pos, BASE_SPEED - STEER * pos)</code>: when the line is on the right, the left wheel speeds up." });
+  } else if (lostLine && !found.length && away < 0.3) {
+    found.push({ id: "code:steer-weak", kind: "code", title: "Steers too gently for the corners", line: prog.fns.followLine.line,
+      text: "I turn the right way, but not hard enough, so I run wide on the corners. Look at your SETTINGS.",
+      answer: `<code>STEER</code> is ${prog.steer}. Try something around 45 so I can make the tight corners.` });
+  }
+  if (lostLine) { sim.samples = []; sim.lastLoss = sim.t; }   // put back at the start: begin a fresh window
+  // A code problem only counts as fixed after a new upload and a long clean stretch
+  // (a straight piece of track proves nothing about the corners).
+  const settled = sim.t - (sim.lastLoss ?? 0) > 12;
+  report(found, (id) => id.startsWith("hw:") || (settled && cur().active[id].since < S.runAt));
+}
+
+function watchBal(fell) {
+  if (S.stale) return;
+  const prog = S.prog, ss = sim.samples.slice(-120), found = [];
+  if (fell && ss.length > 20) {
+    const frozen = ss.filter((s) => !s.sensorOk).length > ss.length * 0.5;
+    const against = ss.filter((s) => Math.abs(s.th) > 2).map((s) => Math.sign(s.push) === Math.sign(s.th) ? 1 : -1);
+    const wrongWay = against.length > 5 && against.reduce((a, b) => a + b, 0) < 0;
+    const vload = ss.reduce((a, s) => a + s.vload, 0) / ss.length;
+    if (frozen) found.push({ id: "hw:mpu", kind: "hw", title: "Tilt sensor stopped answering",
+      text: "Your code is fine. My tilt reading stopped changing, so I couldn't feel myself falling. Check the wires to my motion sensor.",
+      answer: "The MPU-6050 needs VCC → 5V, GND → GND, SDA → A4 and SCL → A5.", suspects: ["i2c", "mpup"] });
+    else if (wrongWay) found.push({ id: "code:push-sign", kind: "code", title: "Pushes the wrong way", line: prog.fns.balance.line,
+      text: "When I lean forward, my wheels push me even further forward, so I fall flat on my face. In balance(), which way should my wheels go when I lean?",
+      answer: "Drive towards the lean: <code>float push = KP * angle + KD * rate;</code> (no minus sign in front)." });
+    else if (vload < 6.2) found.push({ id: "hw:battery", kind: "hw", title: "Battery too weak for the motors",
+      text: "Your code is fine. I know how to catch myself, but my motors can't push hard enough. Check my battery.",
+      answer: `The battery reads ${vload.toFixed(1)} V under load. Charge or replace the pack.`, suspects: ["bat"] });
+    else if (prog.radians && /degree/i.test(prog.fns.readTilt.goal)) found.push({ id: "code:units", kind: "code", title: "Tilt in the wrong unit", line: prog.fns.readTilt.line,
+      text: "My GOAL in readTilt() says degrees, but when I lean 10° it gives me about 0.17. So I think I'm hardly leaning at all. What unit is that?",
+      answer: "That is radians. Use <code>rdk.pitchDegrees()</code>, as the GOAL says." });
+    else found.push({ id: "code:weak", kind: "code", title: "Pushes back too gently", line: prog.fns.balance.line,
+      text: "When I lean, I push back the right way, but not hard enough to stand up again. Look at your SETTINGS.",
+      answer: `<code>KP</code> is ${prog.kp}. It has to beat gravity: try about 30.` });
+  }
+  report(found, (id) => true);
+}
+
+// Compare what was found with what is still open: new things are said once,
+// things that went away are announced as fixed.
+function report(found, covers) {
+  const st = cur(), now = Date.now();
+  for (const id of Object.keys(st.active)) {
+    if (found.some((f) => f.id === id) || !covers(id)) continue;
+    const f = st.active[id]; delete st.active[id];
+    const secs = (now - f.since) / 1000, entry = [...S.log].reverse().find((l) => l.id === id && l.p === S.p);
+    if (entry) entry.fix = secs;
+    say("ok", f.kind === "code" && f.fn ? `That did it — ${f.fn}() now does what its GOAL says.` : `That did it — “${f.title}” is solved.`, { time: "fixed in " + mmss(secs) });
+  }
+  for (const f of found) {
+    if (st.active[f.id]) continue;
+    st.active[f.id] = { ...f, since: now };
+    S.log.push({ p: S.p, kind: f.kind, title: f.title, fix: null, id: f.id });
+    say(f.kind, f.text, f);
+  }
+  renderGutter();
+}
+
+// =========================================================================
+// 8. THE ROBOT TALKING
+// =========================================================================
+const FACES = { code: "🤔", hw: "😵", ok: "🎉" };
+const TAGS = { code: "Problem in your code", hw: "Problem in the hardware", ok: "Fixed" };
+function say(kind, msg, { answer, suspects, line, time } = {}) {
+  cur().chat.push({ kind, msg, answer, suspects, line, time });
+  $("#face").textContent = FACES[kind];
+  $("#says").className = "says " + kind;
+  $("#says-tag").textContent = TAGS[kind];
+  $("#says-text").innerHTML = msg;
+  const acts = $("#says-acts"); acts.innerHTML = "";
+  if (suspects || line) acts.appendChild(button("🔍 Show me", () => showMe(suspects, line)));
+  $("#bubble").classList.remove("gone");
+  renderChat();
+}
+function button(label, fn) { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; return b; }
+function renderChat() {
+  const chat = $("#chat"); chat.innerHTML = "";
+  const list = cur().chat;
+  if (!list.length) {
+    chat.innerHTML = `<div class="empty">${S.running ? "I'm watching what I do. I'll only speak up if something doesn't match a GOAL."
+      : "Press <b>▶ Run</b>. I'll watch what I do and only speak up if something doesn't match a GOAL."}</div>`;
+    return;
+  }
+  for (const m of list) {
+    const d = document.createElement("div"); d.className = "msg " + m.kind;
+    d.innerHTML = `<div class="av">${FACES[m.kind]}</div><div class="body"><div class="meta">${TAGS[m.kind]}${m.time ? " · " + m.time : ""}</div>${m.msg}
+      <div class="acts"></div>${m.answer ? `<div class="answer ${m.open ? "" : "hidden"}">${m.answer}</div>` : ""}</div>`;
+    const a = d.querySelector(".acts");
+    if (m.suspects || m.line) a.appendChild(button("🔍 Show me", () => showMe(m.suspects, m.line)));
+    if (m.answer) a.appendChild(button("Show the answer", () => { m.open = !m.open; d.querySelector(".answer").classList.toggle("hidden"); }));
+    chat.appendChild(d);
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+function showMe(suspects, line) {
+  if (line) {                                         // code: jump to the function
+    const code = $("#code"), lines = code.value.split("\n");
+    const start = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+    code.focus(); code.setSelectionRange(start, start + lines[line - 1].length);
+    code.scrollTop = Math.max(0, (line - 4) * 19.4);
+  }
+  if (suspects) {                                     // hardware: pulse the wires to check
+    setView("wiring");
+    S.suspects = suspects; drawWiring();
+    clearTimeout(showMe.t); showMe.t = setTimeout(() => { S.suspects = null; drawWiring(); }, 6000);
+  }
+}
+
+// =========================================================================
+// 9. WIRING VIEW
+// The kit plus the project's sensor. Click a wire to unplug it.
+// =========================================================================
+const NANO_TOP = ["D12","D11","D10","D9","D8","D7","D6","D5","D4","D3","D2","GND","RST","RX0","TX1"];
+const NANO_BOT = ["D13","3V3","REF","A0","A1","A2","A3","A4","A5","A6","A7","5V","RST","GND","VIN"];
+function pins() {
+  const p = {};
+  NANO_TOP.forEach((n, i) => p["nano." + n + (n === "GND" || n === "RST" ? "1" : "")] = [92 + i * 25, 206, "up"]);
+  NANO_BOT.forEach((n, i) => p["nano." + n + (n === "GND" || n === "RST" ? "2" : "")] = [92 + i * 25, 286, "down"]);
+  Object.assign(p, {
+    "drv.OUT1": [632, 190, "up"], "drv.OUT2": [664, 190, "up"], "drv.OUT3": [756, 190, "up"], "drv.OUT4": [788, 190, "up"],
+    "drv.ENA": [624, 236, "left"], "drv.IN1": [624, 258, "left"], "drv.IN2": [624, 280, "left"],
+    "drv.IN3": [624, 302, "left"], "drv.IN4": [624, 324, "left"], "drv.ENB": [624, 346, "left"],
+    "drv.12V": [680, 374, "down"], "drv.GND": [710, 374, "down"], "drv.5V": [740, 374, "down"],
+    "ml.M+": [338, 98, "down"], "ml.M-": [398, 98, "down"], "mr.M+": [668, 98, "down"], "mr.M-": [728, 98, "down"],
+    "bat.+": [680, 432, "up"], "bat.-": [712, 432, "up"],
+  });
+  if (S.p === "lf") Object.assign(p, { "ir.VCC": [96, 414, "up"], "ir.GND": [122, 414, "up"], "ir.S1": [160, 414, "up"], "ir.S2": [190, 414, "up"],
+    "ir.S3": [220, 414, "up"], "ir.S4": [250, 414, "up"], "ir.S5": [280, 414, "up"] });
+  if (S.p === "bal") Object.assign(p, { "mpu.VCC": [96, 414, "up"], "mpu.GND": [122, 414, "up"], "mpu.SCL": [148, 414, "up"], "mpu.SDA": [174, 414, "up"] });
+  return p;
+}
+function drawWiring() {
+  const V = $("#wiring"), pp = pins(), st = cur(), sus = S.suspects;
+  V.innerHTML = ""; V.setAttribute("class", "view" + (S.view === "wiring" ? "" : " hidden") + (sus ? " hwk" : ""));
+  const part = (attrs, group) => el("rect", { ...attrs, class: "part" + (sus && sus.includes(group) ? " suspect" : "") }, V);
+  for (const [k, x, wx] of [["ml", 300, 266], ["mr", 630, 800]]) {
+    el("circle", { cx: wx, cy: 55, r: 30, fill: "#0b0f19", stroke: "#3a4769", "stroke-width": 3 }, V);
+    part({ x, y: 25, width: 135, height: 58, rx: 10, fill: "#f59e0b" }, k);
+    text(V, x + 67, 59, k === "ml" ? "LEFT MOTOR" : "RIGHT MOTOR", { class: "partlbl", fill: "#3b2300" });
+  }
+  el("rect", { x: 60, y: 190, width: 400, height: 112, rx: 10, fill: "#0b5394" }, V);
+  el("rect", { x: 42, y: 228, width: 34, height: 36, rx: 4, fill: "#94a3b8" }, V);
+  text(V, 300, 251, "ARDUINO NANO", { class: "partlbl" });
+  el("rect", { x: 610, y: 172, width: 200, height: 214, rx: 10, fill: "#b91c1c" }, V);
+  for (let i = 0; i < 7; i++) el("rect", { x: 670 + i * 12, y: 222, width: 7, height: 70, fill: "#0b0f19" }, V);
+  text(V, 712, 320, "L298N", { class: "partlbl" }); text(V, 712, 336, "motor driver", { class: "pinlbl" });
+  const low = st.vbat < 6.6;
+  part({ x: 610, y: 420, width: 200, height: 76, rx: 10, fill: low ? "#7f1d1d" : "#334155" }, "bat");
+  text(V, 760, 462, `${st.vbat.toFixed(1)} V`, { class: "partlbl" });
+  if (S.p === "lf") {
+    part({ x: 60, y: 400, width: 260, height: 82, rx: 10, fill: "#0b0f19" }, "irbar");
+    for (let i = 0; i < 5; i++) el("circle", { cx: 160 + i * 30, cy: 458, r: 9, fill: "#1e3a5f", stroke: "#38bdf8" }, V);
+    text(V, 270, 494, "5 × IR line sensor bar", { class: "pinlbl" });
+  }
+  if (S.p === "bal") {
+    part({ x: 60, y: 400, width: 200, height: 82, rx: 10, fill: "#1565c0" }, "mpu");
+    el("rect", { x: 130, y: 432, width: 36, height: 36, rx: 3, fill: "#0b0f19" }, V);
+    text(V, 210, 470, "MPU-6050", { class: "partlbl" });
+  }
+  const dir = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  for (const w of kitWires(S.p)) {
+    const A = pp[w.a], B = pp[w.b]; if (!A || !B) continue;
+    const off = st.off.has(w.key), k = 30 + Math.hypot(B[0] - A[0], B[1] - A[1]) * 0.25, da = dir[A[2]], db = dir[B[2]];
+    const end = off ? [B[0] + db[0] * 40 + 18, B[1] + db[1] * 40] : B;      // unplugged: the end hangs loose
+    const d = `M${A[0]},${A[1]} C${A[0] + da[0] * k},${A[1] + da[1] * k} ${end[0] + db[0] * k * .6},${end[1] + db[1] * k * .6} ${end[0]},${end[1]}`;
+    const hit = el("path", { d, class: "wire-hit" }, V);
+    el("path", { d, stroke: w.color, class: "wire" + (off ? " off" : "") + (sus && sus.includes(w.group) ? " suspect" : "") }, V);
+    const tt = el("title", {}, hit); tt.textContent = `${w.a} → ${w.b} (click to ${off ? "plug in" : "unplug"})`;
+    hit.onclick = () => { off ? st.off.delete(w.key) : st.off.add(w.key); drawWiring(); };
+  }
+  for (const [id, [x, y, side]] of Object.entries(pp)) {
+    el("circle", { cx: x, cy: y, r: 5.5, class: "pin" }, V);
+    const raw = id.split(".")[1], name = /^(GND|RST)[12]$/.test(raw) ? raw.slice(0, -1) : raw;
+    const off = { up: [0, 16], down: [0, -10], left: [10, 3], right: [-10, 3] }[side];
+    const lbl = id.startsWith("ml.") || id.startsWith("mr.") ? [0, -8] : id.startsWith("drv.OUT") ? [0, 16] : off;
+    text(V, x + lbl[0], y + lbl[1], name, { class: "pinlbl", "text-anchor": side === "left" ? "start" : "middle",
+      fill: id.startsWith("ml") || id.startsWith("mr") ? "#3b2300" : "#fff" });
+  }
+}
+$("#bat").oninput = () => { cur().vbat = +$("#bat").value; $("#bat-v").textContent = cur().vbat.toFixed(1) + " V"; drawWiring(); };
+$("#wires-reset").onclick = () => { cur().off.clear(); cur().vbat = NOMINAL_V; syncBench(); drawWiring(); };
+function syncBench() { $("#bat").value = cur().vbat; $("#bat-v").textContent = cur().vbat.toFixed(1) + " V"; }
+
+// =========================================================================
+// 10. SCREEN: views, editor, run/stop, projects, report
+// =========================================================================
+function setView(v) {
+  S.view = v;
+  document.querySelectorAll(".stage-views button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+  $("#world").classList.toggle("hidden", v !== "world");
+  $("#benchbar").classList.toggle("hidden", v !== "wiring");
+  drawWiring();
+}
+document.querySelectorAll(".stage-views button").forEach((b) => b.onclick = () => setView(b.dataset.v));
+
+function renderGutter() {
+  const lines = $("#code").value.split("\n");
+  const bad = new Set(S.stale ? [] : Object.values(cur().active).filter((f) => f.line).map((f) => f.line));
+  $("#gutter").innerHTML = lines.map((_, i) => bad.has(i + 1) ? `<span class="bad">${i + 1}</span>` : i + 1).join("\n");
+  $("#gutter").scrollTop = $("#code").scrollTop;
+}
+$("#code").oninput = () => {
+  cur().code = $("#code").value; S.lastTyped = Date.now();
+  if (S.running && cur().code !== S.compiledFrom) { S.stale = true; setStatus(); }
+  renderGutter(); readGoals();
+};
+$("#code").onscroll = () => { $("#gutter").scrollTop = $("#code").scrollTop; };
+$("#code-reset").onclick = () => { if (confirm("Put the starter code back?")) { cur().code = PROJECTS[S.p].sketch; $("#code").value = cur().code; $("#code").oninput(); } };
+document.querySelectorAll(".pane-h .tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".pane-h .tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  $("#editor-wrap").classList.toggle("hidden", b.dataset.t !== "code"); $("#serial").classList.toggle("hidden", b.dataset.t !== "serial");
+});
+$("#says-x").onclick = () => $("#bubble").classList.add("gone");
+
+function readGoals() {
+  try {
+    const goals = Object.values(readSketch(cur().code).fns).filter((f) => f.goal);
+    $("#goals-sum").textContent = `GOALs I read (${goals.length})`;
+    $("#goals-list").innerHTML = goals.map((f) => `<li><code>${f.name}()</code> — ${f.goal}</li>`).join("") || "<li>No GOAL comments yet.</li>";
+  } catch { $("#goals-sum").textContent = "GOALs I read"; }
+}
+function setStatus(err) {
+  const s = $("#status");
+  if (err) { s.className = "status err"; s.textContent = "Upload failed: " + err; return; }
+  s.className = "status" + (S.running ? (S.stale ? " stale" : " run") : "");
+  s.textContent = !S.running ? "Stopped" : S.stale ? "You changed the code — press Run to upload it" : "● Running your code";
+}
+
+function selectProject(p) {
+  if (S.running) stop();
+  S.p = p; S.suspects = null;
+  document.querySelectorAll("#projects button").forEach((b) => b.classList.toggle("on", b.dataset.p === p));
+  $("#code").value = cur().code; renderGutter(); readGoals(); syncBench();
+  SETUP[p](); setView("world");
+  $("#bubble").classList.add("gone"); renderChat();
+  strip([battery(cur().vbat)]); setStatus();
+}
+document.querySelectorAll("#projects button").forEach((b) => b.onclick = () => selectProject(b.dataset.p));
+
+function run() {
+  let prog;
+  try { prog = COMPILE[S.p](cur().code); }
+  catch (e) { serial("Compile error: " + e.message); setStatus(e.message); return; }
+  S.prog = prog; S.compiledFrom = cur().code; S.stale = false; S.running = true; S.runAt = Date.now();
+  $("#serial").textContent = `Compiling main.cpp ... ok\nUploading ... ok\n#RDK1 HELLO ok\n`;
+  SETUP[S.p]();
+  $("#run").textContent = "■ Stop"; $("#run").classList.add("stop");
+  setStatus(); renderChat(); renderGutter();
+}
+function stop() {
+  S.running = false; $("#run").textContent = "▶ Run"; $("#run").classList.remove("stop"); setStatus(); renderChat();
+}
+$("#run").onclick = () => S.running && !S.stale ? stop() : run();
+
+function toggle(id, cb) { $(id).onclick = () => { const on = !$(id).classList.contains("on"); $(id).classList.toggle("on", on); cb(on); }; }
+toggle("#sw-zoom", (on) => { document.body.classList.toggle("present", on); document.documentElement.style.setProperty("--zoom", on ? 1.25 : 1); });
+
+// ---- session report: only what really happened ----
+$("#end").onclick = () => {
+  if (S.running) stop();
+  const rows = S.log;
+  $("#ov-card").innerHTML = `<h2>Session report</h2><div class="sub">Aarav · session 3 · ${$("#clock").textContent} long</div>` +
+    (rows.length ? `<table><tr><th>Type</th><th>What happened</th><th>Project</th><th>Time to fix</th></tr>
+      ${rows.map((r) => `<tr><td><span class="pill ${r.kind}">${r.kind === "code" ? "CODE" : "HARDWARE"}</span></td><td>${r.title}</td>
+      <td>${PROJECTS[r.p].title}</td><td>${r.fix ? mmss(r.fix) : "not fixed"}</td></tr>`).join("")}</table>
+      <p>A revision challenge built from these is emailed before your next session.</p>`
+    : `<p>No mistakes this session — nothing to revise.</p>`) +
+    `<div class="row"><button id="ov-close">Back</button></div>`;
+  $("#ov").classList.remove("hidden");
+  $("#ov-close").onclick = () => $("#ov").classList.add("hidden");
+};
+
+// =========================================================================
+// 11. MAIN LOOP
+// =========================================================================
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (S.running) STEP[S.p](dt);
+  const s = Math.floor((Date.now() - S.t0) / 1000);
+  $("#clock").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  requestAnimationFrame(frame);
+}
+selectProject("car");
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

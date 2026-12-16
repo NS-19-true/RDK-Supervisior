@@ -1,0 +1,83 @@
+<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;max-width:720px;margin:auto;color:#222">
+<h1 style="color:#1e5aa8">RDK revision report — Aarav</h1>
+<p style="font-size:15px;background:#f3f6fb;padding:12px;border-radius:8px">Hi Aarav, your most important topic to revise is driving forward and backward (in pins): it happened 1 time(s) and cost you 1.2 min — and you needed to open the answer. Next is motor and driver wiring. Do the revision challenge below before your next session so these don&#x27;t become habits.</p>
+<p>Sessions so far: 1 · mistakes recorded: 3</p>
+<h2>What to revise (ranked)</h2>
+<table border=1 cellpadding=6 cellspacing=0 style="border-collapse:collapse;font-size:13px">
+<tr style="background:#eee"><th>Concept</th><th>Type</th><th>Times</th><th>Time cost</th><th>Answer opened</th><th>Sessions</th><th>Score</th></tr>
+<tr><td>Driving forward and backward (IN pins)</td><td>code</td><td>1</td><td>1.2 min</td><td>1</td><td>1</td><td><b>4.63</b></td></tr><tr><td>Motor and driver wiring</td><td>hw</td><td>2</td><td>1.4 min</td><td>0</td><td>1</td><td><b>4.08</b></td></tr></table>
+<p style="font-size:12px;color:#666">Score = times × 1.0 + minutes × 0.5 + answers opened × 1.5 + unfixed × 1.0 + extra sessions × 1.0 (latest session × 1.5).</p>
+<h2>Your own examples</h2><ul><li><b>Driving forward and backward (IN pins)</b> — Dec 16 19:26, in <code>goForward()</code>: goForward() doesn&#x27;t match its GOAL <i>(answer opened)</i></li><li><b>Motor and driver wiring</b> — Dec 16 19:26, on the hardware: The left wheel doesn&#x27;t move</li></ul>
+
+
+<h2>🧩 Your revision challenge: Car: square dance</h2><p><b>Replace every ___ with your code.</b> Replace every ___ with your code (4 in the sketch, 2 in the wiring). Every move does what its GOAL says, in one full loop.</p><pre style="background:#f6f8fb;padding:12px;border-radius:8px;font-size:12px;overflow:auto">// ═══ REVISION CHALLENGE ═══════════════════════════
+// Car: square dance
+// Built from your own mistakes: driving forward and backward (in pins), motor and driver wiring.
+// Replace every <b style="background:#fde68a;padding:0 3px">___</b> with your code, then press Run.
+// You pass when the robot does what every GOAL says.
+
+#include &lt;RDK.h&gt;
+
+// ═══ SETTINGS ════════════════════════════════════
+const int SPEED = 180;          // how fast to drive (0-255)
+
+// ═══ BEHAVIOURS ══════════════════════════════════
+// GOAL: drive the car forward
+// HOW:  both wheels forward
+void goForward() {
+  RDK_FN();
+  digitalWrite(RDK_IN1, HIGH);  digitalWrite(RDK_IN2, LOW);   // left wheel
+  digitalWrite(RDK_IN3, HIGH);  digitalWrite(RDK_IN4, LOW);   // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: drive the car backward
+// HOW:  both wheels backward
+void goBackward() {
+  RDK_FN();
+  // ↓ fill in: HIGH or LOW?
+  digitalWrite(RDK_IN1, <b style="background:#fde68a;padding:0 3px">___</b>);  digitalWrite(RDK_IN2, <b style="background:#fde68a;padding:0 3px">___</b>);   // left wheel
+  digitalWrite(RDK_IN3, <b style="background:#fde68a;padding:0 3px">___</b>);  digitalWrite(RDK_IN4, <b style="background:#fde68a;padding:0 3px">___</b>);   // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: turn the car right on the spot
+// HOW:  left wheel forward, right wheel backward
+void turnRight() {
+  RDK_FN();
+  digitalWrite(RDK_IN1, HIGH);  digitalWrite(RDK_IN2, LOW);   // left wheel
+  digitalWrite(RDK_IN3, LOW);  digitalWrite(RDK_IN4, HIGH);   // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: turn the car left on the spot
+// HOW:  left wheel backward, right wheel forward
+void turnLeft() {
+  RDK_FN();
+  digitalWrite(RDK_IN1, LOW);  digitalWrite(RDK_IN2, HIGH);   // left wheel
+  digitalWrite(RDK_IN3, HIGH);  digitalWrite(RDK_IN4, LOW);   // right wheel
+  analogWrite(RDK_ENA, SPEED);  analogWrite(RDK_ENB, SPEED);
+}
+
+// GOAL: stop both wheels
+void stopCar() {
+  RDK_FN();
+  analogWrite(RDK_ENA, 0);  analogWrite(RDK_ENB, 0);
+}
+
+// ═══ SETUP (runs once) ═══════════════════════════
+void setup() {
+  rdk.begin();                  // connect to the supervisor
+}
+
+// ═══ LOOP (runs forever) ═════════════════════════
+void loop() {
+  goForward();  delay(1500);
+  turnRight();  delay(900);
+  goForward();  delay(1500);
+  turnLeft();   delay(900);
+  goBackward(); delay(1200);
+  stopCar();    delay(800);
+}
+</pre><h3>Wiring — fill in the blanks</h3><ul><li>Left motor → L298N <b>___</b> and OUT2</li><li>Right wheel speed: Nano D6 → L298N <b>___</b></li></ul><p>Open the RDK dashboard and press <b>Start challenge</b>. You pass when the robot does what every GOAL says — there is no answer sheet to match.</p>
+</body></html>
