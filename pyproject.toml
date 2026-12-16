@@ -19,7 +19,7 @@ build-backend = "setuptools.build_meta"
 packages = ["rdk"]
 
 [tool.setuptools.package-data]
-rdk = ["web/*"]
+rdk = ["web/*", "web/3d/*", "web/3d/vendor/*", "web/3d/vendor/addons/*/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

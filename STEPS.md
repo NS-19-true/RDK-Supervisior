@@ -188,6 +188,7 @@ Then try this:
 4. Break the hardware: click **Wiring** at the top of the stage, then click a wire to
    unplug it (or drag the 🔋 battery slider down to about 6 V). The robot works out
    what's wrong from what happens and makes the wires to check pulse.
+   Click **3D** to see the real kit: the part to check glows and the robot looks at it.
 5. Try **〰️ Line follower** and **🤸 Self-balancer** the same way.
 6. Click **End session**. You get a report of what happened and a revision challenge:
    a sketch where the parts you got wrong are `___` for you to fill in.
@@ -195,7 +196,7 @@ Then try this:
    start). Replace every `___`, answer the wiring blanks, and click **▶ Run**. You pass
    when the robot does what every GOAL says.
 
-The full demo is in `README.md` → *Demo walkthrough*.
+What each step of the robot's coaching looks like is in `README.md` → *How it works*.
 
 ---
 
@@ -348,4 +349,5 @@ Starts the dashboard on a different port. Open http://127.0.0.1:8001 instead.
 | `address already in use` | Another program (maybe an old `rdk dashboard`) is using port 8000. | Close the other Terminal, or use `rdk dashboard --port 8001`. |
 | The browser says *Unable to connect* | The server isn't running. | Check the Terminal with `rdk dashboard` is still open and shows no error. |
 | `python3 --version` shows 3.8 or 3.9 | Too old (Ubuntu 20.04). | `sudo add-apt-repository ppa:deadsnakes/ppa`, then `sudo apt install python3.11 python3.11-venv`, then use `python3.11 -m venv .venv` in Step 4. |
+| After unzipping a new version, the dashboard looks the same as before (no **3D** tab) | `rdk` is still running the old files: the new zip went to another folder, or `unzip` asked *replace?* and the old files were kept. | Look at the second line `rdk dashboard` prints, *Running the code in: …*. That folder must be the one you unzipped. To update `~/rdk`: stop the program, then `unzip -o ~/Downloads/rdk-prototype.zip -d ~/` (`-o` replaces the old files without asking; your `data/` and `.venv` stay), start `rdk dashboard` again and press **Ctrl+Shift+R** in the browser. |
 | You want a fresh start (no students, no history) | All saved data is in `data/`. | Stop the program, run `rm -rf ~/rdk/data`, and start again. It is recreated automatically. |

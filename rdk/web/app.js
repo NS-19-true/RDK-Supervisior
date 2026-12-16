@@ -108,10 +108,12 @@ function setupWorld() {
   W.innerHTML = ""; S.trail = []; S.trailN = 0; S.frame = null;
   SETUP[S.p]();
   strip([battery(bench().battery_v)]);
+  window.Robot3D?.setProject(S.p, S.track);
 }
 function drawFrame(f) {
   if (f.p !== S.p) return;
   S.frame = f;
+  window.Robot3D?.frame(f);
   if (f.toast) toast(f.toast);
   if (f.p === "bal") {
     $("#bot").setAttribute("transform", `translate(${450 + f.bx * 110} 392)`);
@@ -235,6 +237,7 @@ function heard(m) {                                   // a "say" event from the 
   const entry = { ...m, time: m.took_s !== undefined ? "fixed in " + mmss(m.took_s) : "" };
   S.chat[p].push(entry);
   if (p !== S.p) return;
+  window.Robot3D?.say(m);
   $("#face").textContent = FACES[m.kind];
   $("#says").className = "says " + m.kind;
   $("#says-tag").textContent = TAGS[m.kind];
@@ -272,7 +275,9 @@ function showMe(suspects, line) {
     code.focus(); code.setSelectionRange(start, start + lines[line - 1].length);
     code.scrollTop = Math.max(0, (line - 4) * 19.4);
   }
-  if (suspects?.length) {                             // hardware: pulse the wires to check
+  if (suspects?.length && S.view === "3d") {          // in 3D: the parts to check glow
+    window.Robot3D?.suspects(suspects);
+  } else if (suspects?.length) {                      // hardware: pulse the wires to check
     setView("wiring");
     S.suspects = suspects; drawWiring();
     clearTimeout(showMe.t); showMe.t = setTimeout(() => { S.suspects = null; drawWiring(); }, 6000);
@@ -357,7 +362,7 @@ $("#run").onclick = () => (S.running && !S.stale ? stop() : run()).catch((e) => 
 async function selectProject(p) {
   const r = await api(`/api/project/${p}`, {});
   applySession(r.session); setCode(r.code); syncBattery();
-  setupWorld(); setView("world"); S.suspects = null;
+  setupWorld(); setView(S.view === "3d" ? "3d" : "world"); S.suspects = null;
   $("#bubble").classList.add("gone"); renderChat();
 }
 document.querySelectorAll("#projects button").forEach((b) => b.onclick = () => selectProject(b.dataset.p).catch((e) => toast(e.message)));
@@ -367,6 +372,8 @@ function setView(v) {
   document.querySelectorAll(".stage-views button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   $("#world").classList.toggle("hidden", v !== "world");
   $("#benchbar").classList.toggle("hidden", v !== "wiring");
+  $("#view3d").classList.toggle("hidden", v !== "3d");
+  window.Robot3D?.show(v === "3d");
   drawWiring();
 }
 document.querySelectorAll(".stage-views button").forEach((b) => b.onclick = () => setView(b.dataset.v));

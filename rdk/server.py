@@ -34,6 +34,16 @@ WEB = Path(__file__).parent / "web"
 app = FastAPI(title="RDK Supervisor")
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
+
+@app.middleware("http")
+async def _always_fresh(request, call_next):
+    """Make the browser re-check the page and its scripts every time, so an
+    updated RDK shows up without clearing the browser's cache."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 _clients: set[asyncio.Queue] = set()
 _loop: asyncio.AbstractEventLoop | None = None
 
@@ -231,6 +241,7 @@ def main(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn
 
     print(f"RDK dashboard: http://{host}:{port}   (AI: {llm.status()['mode']})")
+    print(f"Running the code in: {Path(__file__).parent.parent}")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 

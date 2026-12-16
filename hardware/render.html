@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RDK hardware — stills</title>
+<!--
+  RDK HARDWARE STILLS
+  Open with a shot name, e.g. render.html?shot=car  (kit, car, face, lf, bal, legs, inside).
+  Drag to turn the model. Served from this folder (python3 -m http.server).
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 38%, #1a2238 0%, #0d1220 55%, #080b14 100%);
+               font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe6f5; }
+  canvas { display: block; }
+  .logo { position: absolute; top: 34px; left: 44px; font-weight: 800; font-size: 22px; letter-spacing: .5px; }
+  .logo span { color: #6366f1; }
+  .cap { position: absolute; left: 44px; bottom: 40px; }
+  .cap h1 { margin: 0 0 6px; font-size: 30px; font-weight: 700; letter-spacing: .2px; }
+  .cap p { margin: 0; color: #8f9bb8; font-size: 16px; max-width: 560px; line-height: 1.45; }
+  .tag { position: absolute; right: 44px; bottom: 44px; color: #59647e; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "../rdk/web/3d/vendor/three.module.min.js", "three/addons/": "../rdk/web/3d/vendor/addons/" } }
+</script>
+</head>
+<body>
+<div class="logo">RDK<span>.</span></div>
+<div class="cap"><h1 id="title"></h1><p id="sub"></p></div>
+<div class="tag" id="tag">concept · sized to the real parts</div>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { assemble, core, wheelPod, legPod, casterNose, sensorNose, sonarTurret, GROUND } from "../rdk/web/3d/kit.js";
+
+const shot = new URLSearchParams(location.search).get("shot") || "car";
+const W = innerWidth, H = innerHeight;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+// ---- lights: soft key from above-left, cool fill, indigo rim from behind ----
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(-160, 320, 180);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.radius = 8;
+Object.assign(key.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 10, far: 900 });
+key.shadow.bias = -0.0004;
+scene.add(key);
+const fill = new THREE.DirectionalLight(0x9fb4ff, 0.5); fill.position.set(260, 120, -40); scene.add(fill);
+const rim = new THREE.DirectionalLight(0x6366f1, 2.6); rim.position.set(-120, 90, -320); scene.add(rim);
+
+// ---- floor: only the shadow and a faint glow ----
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: 0.55 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const glowTex = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d"), gr = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, "rgba(99,102,241,0.22)"); gr.addColorStop(1, "rgba(99,102,241,0)");
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+})();
+const glow = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false }));
+glow.rotation.x = -Math.PI / 2; glow.position.y = 0.2; scene.add(glow);
+
+// ---- the shots ----
+const camera = new THREE.PerspectiveCamera(26, W / H, 5, 5000);
+const lift = -GROUND;
+const SHOTS = {
+  kit: {
+    title: "One core, snap-on modules", sub: "Magnetic snap ports with pogo pins. Wheels or legs on the sides, a nose on the front, a sonar on top. Click on what a project needs.",
+    build: () => {
+      const g = new THREE.Group();
+      const add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); };
+      add(core(), 0, lift, 0);
+      add(wheelPod(-1), 0, lift, -70); add(wheelPod(1), 0, lift, 70);
+      add(legPod(-1), -20, lift, -200); add(legPod(1), -20, lift, 200);
+      add(casterNose(), 85, lift, -75); add(sensorNose(), 110, lift, 55);
+      add(sonarTurret(0.3), 0, lift + 55, 0);
+      return g;
+    }, cam: [700, 560, 420], look: [20, 20, 0], fov: 30,
+  },
+  car: {
+    title: "Car", sub: "Wheel pods, the caster nose and the sonar turret. Drive, turn, stop, and look around before it moves.",
+    build: () => assemble("car").group, cam: [360, 250, 380], look: [10, 40, 0],
+  },
+  face: {
+    title: "A face that talks", sub: "Two small screens for eyes, a speaker for a mouth, a MEMS microphone in each ear. When the supervisor speaks, the robot does.",
+    build: () => assemble("lf").group, cam: [340, 125, 160], look: [58, 52, 0], fov: 22,
+  },
+  lf: {
+    title: "Line follower", sub: "Swap the caster nose for the sensor nose: a 5-way IR array just above the floor, caster built in.",
+    build: () => assemble("lf").group, cam: [400, 200, 350], look: [35, 30, 0],
+  },
+  bal: {
+    title: "Self-balancer", sub: "The same core stood on its back. The MPU-6050 is on the board, so no extra module; the eyes are drawn the right way up.",
+    build: () => assemble("bal").group, cam: [-320, 200, 420], look: [0, 78, 0],
+  },
+  legs: {
+    title: "Walker", sub: "Swap the wheel pods for leg pods: four legs, two servos each. Where should the foot go, and what angles get it there? Inverse kinematics.",
+    build: () => assemble("legs").group, cam: [420, 260, 440], look: [0, 70, 0],
+  },
+  inside: {
+    title: "Inside the core", sub: "One RDK board: an ESP32 that watches the robot's state, an ESP32 that runs the student's code and talks to the PC over Wi-Fi, and everything they share.",
+    build: () => { const c = core({ ghost: true, explode: 34 }); c.position.y = lift; return c; }, cam: [290, 300, 330], look: [5, 60, 0], fov: 25,
+    labels: [
+      ["ESP32 · watches the robot's state", "espState", -1], ["Peripheral headers (servo, sonar, IR…)", "headers", -1],
+      ["RDK board", "pcb", -1], ["2× 18650 battery", "battery", -1],
+      ["ESP32 · runs the code, Wi-Fi to the PC", "espRun", 1], ["2× 0.96\" OLED eyes", "oled", 1], ["Speaker", "speaker", 1],
+      ["L293D motor driver", "l293d", 1], ["MPU-6050 IMU", "mpu", 1], ["MAX98357A speaker amp", "amp", 1], ["INMP441 mic ×2 (ears)", "mic", 1],
+    ],
+  },
+};
+const S = SHOTS[shot];
+document.getElementById("title").textContent = S.title;
+document.getElementById("sub").textContent = S.sub;
+const model = S.build();
+scene.add(model);
+camera.position.set(...S.cam);
+if (S.fov) camera.fov = S.fov;
+camera.updateProjectionMatrix();
+camera.lookAt(new THREE.Vector3(...S.look));
+camera.updateMatrixWorld();
+
+// labels: a line from a point on the model to a short caption
+if (S.labels) {
+  model.updateMatrixWorld(true);
+  let inner = null; model.traverse((o) => { if (o.name === "internals") inner = o; });
+  const pts = inner.userData.pts;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("style", "position:absolute;inset:0;width:100%;height:100%;pointer-events:none");
+  document.body.appendChild(svg);
+  // two columns; on each side the labels keep the top-to-bottom order of their points, so lines don't cross
+  const items = S.labels.map(([text, key, side]) => {
+    const v = inner.localToWorld(new THREE.Vector3(...pts[key])).project(camera);
+    return { text, side, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
+  });
+  for (const side of [-1, 1]) {
+    const col = items.filter((i) => i.side === side).sort((a, b) => a.y - b.y);
+    const top = H * 0.2, bottom = H * 0.74, lx = side < 0 ? W * 0.2 : W * 0.8;
+    col.forEach((it, n) => {
+      const ly = col.length === 1 ? it.y : top + (bottom - top) * n / (col.length - 1);
+      svg.insertAdjacentHTML("beforeend",
+        `<circle cx="${it.x}" cy="${it.y}" r="3.5" fill="#a5b4fc"/><polyline points="${it.x},${it.y} ${lx},${ly} ${lx + side * 14},${ly}" fill="none" stroke="#6366f1" stroke-width="1.3" opacity=".85"/>`);
+      const d = document.createElement("div");
+      d.textContent = it.text;
+      d.style.cssText = `position:absolute;top:${ly - 10}px;font-size:15px;color:#dfe6f5;white-space:nowrap;${side < 0 ? `right:${W - lx + 20}px` : `left:${lx + 20}px`}`;
+      document.body.appendChild(d);
+    });
+  }
+}
+
+// drag to turn (for looking around; stills are rendered at the start pose)
+let drag = null, yaw = 0;
+addEventListener("pointerdown", (e) => (drag = e.clientX));
+addEventListener("pointerup", () => (drag = null));
+addEventListener("pointermove", (e) => { if (drag !== null) { yaw += (e.clientX - drag) * 0.01; drag = e.clientX; } });
+function frame() {
+  model.rotation.y = yaw;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+renderer.render(scene, camera);
+window.READY = true;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

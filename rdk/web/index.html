@@ -38,11 +38,13 @@
     <div class="stage-views">
       <button data-v="world" class="on">World</button>
       <button data-v="wiring">Wiring</button>
+      <button data-v="3d" title="The real robot kit in 3D: drag to turn it, click a part">3D</button>
     </div>
     <div class="status" id="status">Stopped</div>
     <div class="canvas-wrap">
       <svg id="world" class="view" viewBox="0 0 900 520"></svg>
       <svg id="wiring" class="view hidden" viewBox="0 0 900 520"></svg>
+      <div id="view3d" class="hidden"><div class="v3-card gone" id="v3-card"></div><div class="v3-hint">Drag to turn · scroll to zoom · click a part</div></div>
       <div class="bubble gone" id="bubble">
         <div class="face" id="face">🙂</div>
         <div class="says" id="says"><button class="x" id="says-x" title="Hide">×</button>
@@ -77,5 +79,9 @@
 <div class="overlay hidden" id="ov"><div class="card" id="ov-card"></div></div>
 <div class="toast hidden" id="toast"></div>
 <script src="/static/app.js"></script>
+<script type="importmap">
+  { "imports": { "three": "/static/3d/vendor/three.module.min.js", "three/addons/": "/static/3d/vendor/addons/" } }
+</script>
+<script type="module" src="/static/robot3d.js"></script>
 </body>
 </html>

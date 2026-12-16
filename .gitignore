@@ -1,0 +1,9 @@
+data/
+__pycache__/
+*.pyc
+.pio/
+.pytest_cache/
+*.egg-info/
+build/
+*.log
+rdk-prototype.zip

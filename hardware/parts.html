@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RDK hardware — printable parts</title>
+<!--
+  Shows the exported STL files (hardware/stl), not the concept model.
+  parts.html?view=plate  every part, the way it prints
+  parts.html?view=car    the car put together, lid lifted
+  Served from this folder (python3 -m http.server). Drag to turn.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 38%, #1a2238 0%, #0d1220 55%, #080b14 100%);
+               font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe6f5; }
+  canvas { display: block; }
+  .logo { position: absolute; top: 34px; left: 44px; font-weight: 800; font-size: 22px; letter-spacing: .5px; }
+  .logo span { color: #6366f1; }
+  .cap { position: absolute; left: 44px; bottom: 40px; }
+  .cap h1 { margin: 0 0 6px; font-size: 30px; font-weight: 700; }
+  .cap p { margin: 0; color: #8f9bb8; font-size: 16px; max-width: 620px; line-height: 1.45; }
+  .tag { position: absolute; right: 44px; bottom: 44px; color: #59647e; font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; }
+  .lbl { position: absolute; transform: translate(-50%, 0); font-size: 14px; color: #c7d2fe; white-space: nowrap; text-align: center; }
+  .lbl b { display: block; font-weight: 600; color: #dfe6f5; }
+  .lbl span { color: #7c87a3; font-size: 12.5px; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "../rdk/web/3d/vendor/three.module.min.js", "three/addons/": "../rdk/web/3d/vendor/addons/" } }
+</script>
+</head>
+<body>
+<div class="logo">RDK<span>.</span></div>
+<div class="cap"><h1 id="title"></h1><p id="sub"></p></div>
+<div class="tag">printable parts · PLA/PETG · 0.2 mm layers</div>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+const view = new URLSearchParams(location.search).get("view") || "plate";
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio); renderer.setSize(W, H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+const key = new THREE.DirectionalLight(0xffffff, 2.1); key.position.set(-200, 420, 260); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; key.shadow.bias = -0.0004;
+Object.assign(key.shadow.camera, { left: -400, right: 400, top: 400, bottom: -400, near: 10, far: 1500 });
+scene.add(key);
+for (const [c, i, p] of [[0x9fb4ff, 0.5, [300, 150, -100]], [0x6366f1, 2.0, [-150, 120, -400]]]) {
+  const l = new THREE.DirectionalLight(c, i); l.position.set(...p); scene.add(l);
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.ShadowMaterial({ opacity: 0.5 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const mat = (c, rough = 0.55) => new THREE.MeshPhysicalMaterial({ color: c, roughness: rough, clearcoat: 0.2, clearcoatRoughness: 0.6 });
+const M = { shell: mat(0x2c3448), lid: mat(0x39425a), accent: mat(0x5558d8, 0.45), wheel: mat(0x0c0e13, 0.9) };
+const loader = new STLLoader();
+const load = (path) => new Promise((ok, bad) => loader.load(path, ok, undefined, bad));
+// OpenSCAD is z-up, three.js is y-up: turn x,y,z(up) into x,z(up),-y
+const zUp = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+async function mesh(path, m) {
+  const g = await load(path); g.applyMatrix4(zUp); g.computeVertexNormals();
+  const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; return me;
+}
+
+const PLATE = [
+  ["core_tub", "Core · tub", "1×", M.shell], ["core_lid", "Core · lid", "1×", M.lid],
+  ["pod_cup", "Wheel pod · cup", "2×", M.shell], ["pod_cap", "Wheel pod · cap", "2×", M.accent],
+  ["leg_bar", "Leg pod", "2×", M.shell], ["thigh", "Thigh", "4×", M.lid], ["shin", "Shin", "4×", M.lid],
+  ["caster_nose", "Caster nose", "1×", M.shell], ["sensor_nose", "Sensor nose", "1×", M.shell], ["caster_socket", "Ball socket", "2×", M.accent],
+  ["sonar_base", "Sonar base", "1×", M.shell], ["sonar_head", "Sonar head", "1×", M.lid],
+];
+const labels = [];
+let camPos, camLook, fov = 30, title, sub;
+if (view === "plate") {
+  title = "Printable parts"; sub = "Twelve parts, each lying the way it prints. No supports, except a little under the sonar base's port. Every size lives in one OpenSCAD file.";
+  // three rows, packed left to right
+  const rows = [["core_tub", "core_lid", "leg_bar"], ["pod_cup", "pod_cap", "sensor_nose", "caster_nose"], ["sonar_base", "sonar_head", "caster_socket", "thigh", "shin"]];
+  const info = Object.fromEntries(PLATE.map((p) => [p[0], p]));
+  let z = -150;
+  for (const row of rows) {
+    const ms = await Promise.all(row.map((n) => mesh(`stl/${n}.stl`, info[n][3])));
+    ms.forEach((m) => m.geometry.computeBoundingBox());
+    const widths = ms.map((m) => m.geometry.boundingBox.max.x - m.geometry.boundingBox.min.x);
+    const depth = Math.max(...ms.map((m) => m.geometry.boundingBox.max.z - m.geometry.boundingBox.min.z));
+    const gap = 34, total = widths.reduce((a, b) => a + b, 0) + gap * (row.length - 1);
+    let x = -total / 2;
+    ms.forEach((m, i) => {
+      const bb = m.geometry.boundingBox;
+      m.position.set(x - bb.min.x, -bb.min.y, z - (bb.min.z + bb.max.z) / 2);
+      scene.add(m);
+      labels.push([info[row[i]], new THREE.Vector3(x + widths[i] / 2, 0, z + depth / 2 + 8)]);
+      x += widths[i] + gap;
+    });
+    z += depth + 62;
+  }
+  camPos = [0, 520, 430]; camLook = [0, 0, 20]; fov = 34;
+} else {
+  title = "The car, from the printed parts"; sub = "Tub, lid, two wheel pods, caster nose, ball socket and sonar turret: the same STL files, put together. The lid is lifted to show the board's place.";
+  const asm = [["asm_tub", M.shell], ["asm_lid", M.lid], ["asm_pod_cup", M.shell], ["asm_pod_cap", M.accent], ["asm_nose", M.shell],
+               ["asm_socket", M.accent], ["asm_sonar_base", M.shell], ["asm_sonar_head", M.lid]];
+  const g = new THREE.Group();
+  for (const [n, m] of asm) { const me = await mesh(`stl/preview/${n}.stl`, m); if (n === "asm_lid" || n.startsWith("asm_sonar")) me.position.y = 45; g.add(me); }
+  for (const s of [-1, 1]) {                             // TT wheels (bought), for scale
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(32.5, 32.5, 26, 64), M.wheel);
+    w.rotation.x = Math.PI / 2; w.position.set(-45, 17, -s * (42 + 26 + 15)); w.castShadow = true; g.add(w);
+  }
+  g.position.y = 15.5;                                   // wheels on the floor
+  scene.add(g);
+  camPos = [330, 260, 360]; camLook = [0, 50, 0]; fov = 30;
+}
+document.getElementById("title").textContent = title;
+document.getElementById("sub").textContent = sub;
+const camera = new THREE.PerspectiveCamera(fov, W / H, 5, 5000);
+camera.position.set(...camPos); camera.lookAt(new THREE.Vector3(...camLook)); camera.updateMatrixWorld();
+for (const [[, name, count], p] of labels) {
+  const v = p.clone().project(camera), d = document.createElement("div");
+  d.className = "lbl"; d.style.left = `${(v.x + 1) / 2 * W}px`; d.style.top = `${(1 - v.y) / 2 * H}px`;
+  d.innerHTML = `<b>${name}</b><span>print ${count}</span>`; document.body.appendChild(d);
+}
+let drag = null, yaw = 0;
+addEventListener("pointerdown", (e) => (drag = e.clientX)); addEventListener("pointerup", () => (drag = null));
+addEventListener("pointermove", (e) => { if (drag !== null) { yaw += (e.clientX - drag) * 0.01; drag = e.clientX; } });
+const root = scene.children.filter((o) => o.isMesh || o.isGroup).filter((o) => o !== floor);
+function frame() { for (const o of root) o.rotation.y = yaw; renderer.render(scene, camera); requestAnimationFrame(frame); }
+renderer.render(scene, camera);
+window.READY = true;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
