@@ -3,6 +3,7 @@
 // (digitalWrite, analogRead, Wire), so the simulated kit treats it exactly
 // like hand-written code: an unplugged wire breaks it the same way.
 #include "RDK.h"
+#if !defined(ARDUINO_ARCH_ESP32)   // the ESP32 kit: see RDK_ESP32.cpp
 
 RDK rdk;
 
@@ -137,3 +138,5 @@ void RDK::enter(const char *fn) {
   Serial.print(F(" fn="));
   Serial.println(fn);
 }
+
+#endif

@@ -210,9 +210,11 @@ rdk check car [my_car.cpp]           # run a sketch (default: the starter) and p
 rdk report STUDENT [--send]          # build the report + challenge, print the challenge sketch
 rdk scheduler [--lead-hours 12]      # email each student's challenge before their next session
 rdk students                         # list students
+rdk hardware [--serial PATH] [--fake] # real ESP32 on USB, port 8001 (docs/HARDWARE_TEST.md)
 ```
 
-To start again from nothing, stop the app and delete the `data/` folder.
+To start again from nothing, stop the app and delete the `data/` folder (`data-hw/` for
+the hardware app).
 
 ---
 

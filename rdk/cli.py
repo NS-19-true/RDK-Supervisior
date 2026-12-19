@@ -104,6 +104,13 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("students")
 
+    h = sub.add_parser("hardware", help="supervise a real ESP32 on USB (port 8001)")
+    h.add_argument("--host", default="127.0.0.1")
+    h.add_argument("--port", type=int, default=8001)
+    h.add_argument("--serial", help="the ESP32's port, e.g. /dev/ttyUSB0 (default: find it)")
+    h.add_argument("--fake", action="store_true", help="no board: use a pretend ESP32")
+    h.add_argument("--data", help="data folder (default data-hw/)")
+
     args = p.parse_args(argv)
     if args.no_ai:
         import os
@@ -111,6 +118,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "dashboard":
         from .server import main as serve
         serve(args.host, args.port)
+    elif args.cmd == "hardware":
+        from .hw.server import main as serve_hw
+        serve_hw(args.host, args.port, args.serial, args.fake, args.data)
     else:
         {"check": cmd_check, "report": cmd_report,
          "scheduler": cmd_scheduler, "students": cmd_students}[args.cmd](args)

@@ -197,7 +197,10 @@ Click **3D** to see the robot.
   against a virtual robot, so no hardware is needed, and the 3D replica follows the
   project you pick.
 - **Designed:** the physical kit, as a 3D model with printable parts.
-- **Next:** build the board, connect the real kit to the dashboard, and add the walker
+- **Started:** the first real-hardware test, an ESP32 with an IR sensor bar and a servo,
+  supervised live over USB (`rdk hardware`, port 8001). See
+  [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md).
+- **Next:** build the board, connect the rest of the real kit, and add the walker
   lessons.
 
 ---
@@ -207,4 +210,6 @@ Click **3D** to see the robot.
 - [STEPS.md](STEPS.md): install and run it, step by step
 - [docs/TECHNICAL.md](docs/TECHNICAL.md): how the robot judges, how challenges are
   built, the simulator, settings, code layout and tests
+- [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md): the first real-hardware test (ESP32,
+  IR sensors → servo)
 - [hardware/README.md](hardware/README.md): printing and building the kit

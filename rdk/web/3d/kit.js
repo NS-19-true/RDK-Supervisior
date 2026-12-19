@@ -382,6 +382,7 @@ export function assemble(project, { ghost = false } = {}) {
   else Object.assign(parts, { left: wheelPod(-1), right: wheelPod(1) });
   if (project === "car") Object.assign(parts, { nose: casterNose(), sonar: sonarTurret(0.35) });
   if (project === "lf") parts.nose = sensorNose();
+  if (project === "irservo") Object.assign(parts, { nose: sensorNose(), sonar: sonarTurret(0) });   // the real-hardware test: IR bar → servo
   for (const p of Object.values(parts)) g.add(p);
   const holder = new THREE.Group(); holder.add(g);
   if (project === "bal") {

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RDK hardware — IR sensors → servo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  RDK HARDWARE SUPERVISOR (rdk hardware, port 8001)
+  The same look as the simulator dashboard, for a real ESP32 on USB.
+  Left: the kit in 3D or its wiring, live from the board. Right: the code
+  (the student pastes what they flashed and presses "I've uploaded this
+  code") and what the robot says. Behaviour: hw.js. Colours: style.css.
+-->
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .chip { font-size: 13px; padding: 5px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--paper-2); color: var(--muted); white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+  .chip.ok { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; } .chip.bad { color: #b45309; border-color: #fde68a; background: #fffbeb; }
+  .chip b { color: inherit; }
+  .proj { font-weight: 700; font-size: 14px; color: var(--ink); background: var(--paper-2); padding: 6px 12px; border-radius: 10px; }
+  #upload { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; font-size: 12px; padding: 3px 10px; }
+  .banner { position: absolute; top: 58px; right: 20px; z-index: 5; max-width: 340px; background: #fffbeb; color: #92400e; border: 1px solid #fcd34d;
+            border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+  .sides { display: flex; gap: 6px; } .sides span { font: 12px var(--mono); padding: 2px 7px; border-radius: 6px; background: #222c45; color: #9aa7c2; }
+  .sides span.ok { background: #14532d; color: #bbf7d0; } .sides span.bad { background: #1e3a8a; color: #bfdbfe; }
+  .eyes span.dead { background: repeating-linear-gradient(45deg, #2a3550 0 3px, #b45309 3px 6px); }
+  .eyes span.unk { background: #475569; }
+  .cal { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
+  .cal div { text-align: center; padding: 8px 4px; border-radius: 8px; background: var(--paper-2); font: 13px var(--mono); }
+  .cal div.bad { background: var(--hw-bg); color: #b45309; font-weight: 700; }
+  .cal small { display: block; font: 11px system-ui; color: var(--muted); }
+  .steps { margin: 6px 0 0; padding-left: 20px; } .steps li { margin: 6px 0; }
+  .wlegend { font: 11px system-ui; fill: #9aa7c2; }
+  .wire.untested { opacity: .55; }
+  .wire.good { filter: drop-shadow(0 0 3px #22c55e88); }
+  .wire.float { stroke-dasharray: 8 6; animation: pulse 1s infinite; --pc: var(--hw); }
+  .pinring { fill: none; stroke: var(--code); stroke-width: 2.5; }
+  .pinx { stroke: #60a5fa; stroke-width: 2.5; }
+  .codestub { stroke: var(--code); stroke-width: 3; stroke-dasharray: 5 5; fill: none; }
+  .codelbl { font: 600 10px system-ui; fill: #93c5fd; }
+  svg .pin.gnd { fill: #64748b; }
+  body.wiring .bubble { top: auto; left: auto; right: 22px; bottom: 14px; max-width: min(400px, 40%); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">RDK<span>.</span> <span style="color:var(--muted);font-weight:600;font-size:14px">hardware</span></div>
+  <div class="proj">📡 IR sensors → servo</div>
+  <span class="chip" id="link">Looking for the ESP32…</span>
+  <div class="spacer"></div>
+  <span class="who" id="who"></span>
+  <button id="calib">🎯 Calibrate</button>
+  <button id="end">End session</button>
+</header>
+
+<main>
+  <section class="stage">
+    <div class="stage-views">
+      <button data-v="3d" class="on">3D</button>
+      <button data-v="wiring">Wiring</button>
+    </div>
+    <div class="status" id="status">No board</div>
+    <div class="banner hidden" id="banner"></div>
+    <div class="canvas-wrap">
+      <svg id="wiring" class="view hidden" viewBox="0 0 900 520"></svg>
+      <div id="view3d"><div class="v3-card gone" id="v3-card"></div><div class="v3-hint">Drag to turn · scroll to zoom · click a part</div></div>
+      <div class="bubble gone" id="bubble">
+        <div class="face" id="face">🙂</div>
+        <div class="says" id="says"><button class="x" id="says-x" title="Hide">×</button>
+          <div class="tag" id="says-tag"></div><p id="says-text"></p><div class="acts" id="says-acts"></div></div>
+      </div>
+    </div>
+    <div class="strip" id="strip"></div>
+  </section>
+
+  <aside class="side">
+    <div class="pane">
+      <div class="pane-h"><span class="tabs"><button class="on" data-t="code">ir_servo.ino</button><button data-t="serial">Serial</button></span>
+        <button class="reset" id="code-reset" title="Put the starter code back">Reset code</button>
+        <button id="upload" title="Press after you flash this code to the ESP32 with the Arduino IDE">✅ I've uploaded this code</button></div>
+      <div class="editor" id="editor-wrap"><pre id="gutter"></pre><textarea id="code" spellcheck="false"></textarea></div>
+      <pre id="serial" class="hidden"></pre>
+    </div>
+    <div class="pane">
+      <div class="pane-h">🤖 Your robot <span style="color:var(--muted);font-weight:400">— hints first, answers stay hidden</span></div>
+      <details class="goals" id="goals"><summary id="goals-sum">GOALs I read</summary><ul id="goals-list"></ul></details>
+      <div class="chat" id="chat"></div>
+    </div>
+  </aside>
+</main>
+
+<div class="overlay hidden" id="ov"><div class="card" id="ov-card"></div></div>
+<div class="toast hidden" id="toast"></div>
+<script src="/static/hw.js"></script>
+<script type="importmap">
+  { "imports": { "three": "/static/3d/vendor/three.module.min.js", "three/addons/": "/static/3d/vendor/addons/" } }
+</script>
+<script type="module" src="/static/robot3d.js"></script>
+</body>
+</html>

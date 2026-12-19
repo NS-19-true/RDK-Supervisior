@@ -4,10 +4,15 @@
 //              and quietly tells the supervisor what the robot is doing,
 //              so the robot on screen can explain what it saw.
 // Where it runs: compiled together with the student's sketch into the
-//              simulated Arduino Nano (see sim/hostcore).
+//              simulated Arduino Nano (see sim/hostcore). On an ESP32 board
+//              the sketch gets RDK_ESP32.h instead (the real kit).
 // Protocol:    the "#RDK1 ..." lines are described in protocol/SPEC.md.
 #ifndef RDK_H
 #define RDK_H
+
+#if defined(ARDUINO_ARCH_ESP32)   // the ESP32 kit has its own version
+#include "RDK_ESP32.h"
+#else
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -76,4 +81,5 @@ extern RDK rdk;
 // the robot knows which GOAL it is working on.
 #define RDK_FN() rdk.enter(__func__)
 
+#endif  // ARDUINO_ARCH_ESP32
 #endif

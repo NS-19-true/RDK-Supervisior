@@ -37,6 +37,13 @@ const GROUPS = {
   mpu: { parts: ["core"], look: 0, say: "The MPU-6050 on the board" },
 };
 for (let i = 1; i <= 5; i++) GROUPS["s" + i] = { parts: ["nose"], led: i - 1, look: (i - 3) / 2, say: `Sensor nose: IR sensor ${i}` };
+// the real ESP32 test kit (rdk hardware): IR bar on GPIO 25 33 32 35 34, servo on 19
+const IR_GPIO = [25, 33, 32, 35, 34];
+for (let i = 1; i <= 5; i++) GROUPS["ir" + i] = { parts: ["nose"], led: i - 1, look: (i - 3) / 2, say: `IR sensor ${i}: OUT${i} → GPIO ${IR_GPIO[i - 1]}` };
+Object.assign(GROUPS, {
+  irpwr: { parts: ["nose"], look: 0, say: "IR bar power: VCC → 3V3, GND → the GND beside GPIO 13" },
+  servo: { parts: ["sonar"], look: 0, say: "Servo: signal → GPIO 19, red → 5V, brown → the GND beside 19" },
+});
 
 // What a click on a part tells the student.
 const PIN10 = "Port: 10 pins · GND · VBAT · 5V · 3V3 · ID · IO1–IO5";
@@ -48,6 +55,12 @@ const INFO = {
   "caster-nose": ["Caster nose", "A steel ball caster. It holds only an ID resistor, so the kit knows it is there.", PIN10],
   "sensor-nose": ["Sensor nose", "A 5-way IR line sensor and a ball caster. Each sensor sees black or white under it.", PIN10 + " · IO1–IO5 → S1–S5"],
   sonar: ["Sonar turret", "An HC-SR04 ultrasonic sensor on an SG90 servo, so it can turn and look around.", PIN10 + " · trigger, echo and servo on IO pins"],
+};
+
+const INFO_HW = {
+  core: ["ESP32 DevKitC", "In this test the core stands for the ESP32 on your desk, plugged into the laptop by USB.", "Servo: GPIO 19 · IR bar: GPIO 25, 33, 32, 35, 34"],
+  "sensor-nose": ["5-way IR sensor bar", "Each sensor lights its LED when it sees the white line. Powered from 3V3.", "OUT1–OUT5 → GPIO 25, 33, 32, 35, 34 · VCC → 3V3 · GND → beside GPIO 13"],
+  sonar: ["Servo (SG90)", "It points to the side that sees the line: left 180°, middle 90°, right 0°. The sonar on top is just along for the ride.", "Signal → GPIO 19 · 5V · GND beside 19"],
 };
 
 // ═══ 2. SCENE ══════════════════════════════════════════════════════════
@@ -131,7 +144,7 @@ function makeFloor() {
   const W = WORLD.w * PX, H = WORLD.h * PX;
   floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, transparent: true }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, H / 2); floor.receiveShadow = true;
-  if (R.p === "bal") floor.position.set(0, 0, 0);        // the balancer rolls along x around the middle
+  if (R.p === "bal" || R.p === "irservo") floor.position.set(0, 0, 0);   // these stay in the middle
   scene.add(floor);
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
@@ -160,6 +173,12 @@ function build() {
   pivot.rotation.set(0, 0, 0);
   pivot.add(b.group);
   makeFloor();
+  if (R.p === "irservo") {                         // the white line under the sensor bar, where the sensors see it
+    b.line = new THREE.Mesh(new THREE.PlaneGeometry(240, 1), new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.7 }));
+    b.line.rotation.x = -Math.PI / 2; b.line.position.set(60, 0.6, 0); b.line.receiveShadow = true; b.line.visible = false;
+    pivot.add(b.line);
+    b.yaw = 0;
+  } else if (pivot.children.length > 1) pivot.children.filter((c) => c !== b.group).forEach((c) => pivot.remove(c));
   R.glow = []; R.card = null; card();
   place(true);
 }
@@ -168,7 +187,9 @@ function build() {
 function place(jump, dt = 0) {
   const f = R.f && R.f.p === R.p ? R.f : null;
   let pos;
-  if (R.p === "bal") {
+  if (R.p === "irservo") {
+    pos = new THREE.Vector3(0, 0, 0); mover.rotation.y = 0;
+  } else if (R.p === "bal") {
     pos = new THREE.Vector3((f ? f.bx : 0) * BAL_M, 0, 0);
     mover.rotation.y = 0;
     pivot.rotation.z = -THREE.MathUtils.degToRad(f ? f.th : 1.7);
@@ -217,7 +238,8 @@ function tick() {
   } else if (f) {
     [f.wl, f.wr].forEach((v, i) => { b.spin[i] -= (v || 0) * 14 * dt; if (b.wheels[i]) b.wheels[i].rotation.z = b.spin[i]; });
   }
-  if (R.p === "lf" && f?.reads) f.reads.forEach((on, i) => b.leds[i] && (b.leds[i].material = on ? irOn : irOff));
+  if ((R.p === "lf" || R.p === "irservo") && f?.reads) f.reads.forEach((on, i) => b.leds[i] && !R.glow.some(([o]) => o === b.leds[i]) && (b.leds[i].material = on ? irOn : irOff));
+  if (R.p === "irservo") irservo(f, dt);
   face(now, dt, f);
   // glowing parts pulse until the time is up
   if (R.glow.length) {
@@ -226,6 +248,22 @@ function tick() {
   }
   controls.update();
   renderer.render(scene, camera);
+}
+
+// The real test kit: the turret follows the servo, the white line sits where the sensors see it.
+function irservo(f, dt) {
+  const b = R.bot;
+  if (b.sonar && f && f.angle !== null && f.angle !== undefined) {
+    const want = THREE.MathUtils.degToRad(f.angle - 90);       // 180° = left, 90° = ahead, 0° = right
+    b.yaw += (want - b.yaw) * (1 - Math.exp(-dt * 10));         // an SG90 takes about 0.2 s
+    b.sonar.rotation.y = b.yaw;
+  }
+  const on = (f?.reads || []).map((v, i) => (v ? (i - 2) * 18 : null)).filter((z) => z !== null);
+  b.line.visible = on.length > 0;
+  if (on.length) {
+    const z0 = Math.min(...on) - 9, z1 = Math.max(...on) + 9;
+    b.line.scale.y = z1 - z0; b.line.position.z = (z0 + z1) / 2;
+  }
 }
 
 // The face: blink, look, mood colour, and the mouth while it talks.
@@ -301,7 +339,7 @@ function card(text) {
   const el = document.getElementById("v3-card");
   if (!el) return;
   if (text) { el.innerHTML = text; el.className = "v3-card hw"; return; }
-  const i = R.card && INFO[R.card];
+  const i = R.card && ((R.p === "irservo" && INFO_HW[R.card]) || INFO[R.card]);
   el.className = "v3-card" + (i ? "" : " gone");
   if (i) el.innerHTML = `<b>${i[0]}</b><p>${i[1]}</p><small>${i[2]}</small>`;
 }
@@ -334,7 +372,7 @@ window.Robot3D = {
     if (R.p !== "bal" && side) R.swing = new THREE.Vector3(260, 230, side * 360);
     glow(list, 0xf59e0b, 6000);
     const names = [...new Set(list.map((g) => GROUPS[g]?.say).filter(Boolean))];
-    if (names.length) { R.card = null; card(`<b>Check here</b><p>${names.join("<br>")}</p><small>Open Wiring to unplug or fix the wire.</small>`); clearTimeout(R.cardT); R.cardT = setTimeout(() => !R.card && card(), 6000); }
+    if (names.length) { R.card = null; card(`<b>Check here</b><p>${names.join("<br>")}</p><small>${R.p === "irservo" ? "Open Wiring to see which pin." : "Open Wiring to unplug or fix the wire."}</small>`); clearTimeout(R.cardT); R.cardT = setTimeout(() => !R.card && card(), 6000); }
   },
   show(on) {
     R.on = on;

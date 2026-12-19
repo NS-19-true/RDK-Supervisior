@@ -17,6 +17,20 @@ Sent by `firmware/RDK` running inside the student's sketch. Fields are
 | `OUT`   | `#RDK1 OUT t=1204 fn=readPitch ch=pitch v=0.0312` | A value the student reported with `RDK_REPORT("pitch", value)`. |
 | `FN`    | `#RDK1 FN t=2040 fn=goLeft` | The sketch started a function marked with `RDK_FN();`. A function called again within 100 ms (a fast loop) is not announced again. |
 
+## Lines from the real ESP32 kit (`#RDK1 ...` over USB, 115200 baud)
+
+Sent by `firmware/RDK/src/RDK_ESP32.cpp`. The board resets when the laptop opens
+the port, so the supervisor always starts with `HELLO`.
+
+| Type    | Example | Meaning |
+|---------|---------|---------|
+| `HELLO` | `#RDK1 HELLO fw=0.3 board=esp32 kit=irservo` | `rdk.begin()` ran on the ESP32. |
+| `IR`    | `#RDK1 IR t=5120 v=11000` | What the five IR outputs (sensor 1..5 on GPIO 25, 33, 32, 35, 34) read, `1` = HIGH. Sent when it changes, and every second. Which level means "sees the line" is learned by calibration on the laptop. |
+| `WIRE`  | `#RDK1 WIRE t=6000 p25=1 p32=1 p33=0` | The wire test, every second: `1` = the pin is driven by a sensor, `0` = it floats (loose wire). Only these three pins have the pull resistors the test needs. |
+| `PINS`  | `#RDK1 PINS t=6000 set=25,32,33,34,35 read=25,32,33,34,35 servo=19 a=90` | Pins the sketch set with `pinMode`, pins it has read, the servo pin it attached (`-1`: none) and the last angle (`-1`: never written). Every second. |
+| `SERVO` | `#RDK1 SERVO t=6020 pin=19 a=180 fn=pointServo` | The code commanded a new servo angle, from inside function `fn`. |
+| `FN`, `OUT` | as above | as above |
+
 ## Lines from the simulated kit (`#SIM ...`)
 
 | Type  | Example | Meaning |

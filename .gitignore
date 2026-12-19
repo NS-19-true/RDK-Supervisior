@@ -1,4 +1,5 @@
 data/
+data-hw/
 __pycache__/
 *.pyc
 .pio/

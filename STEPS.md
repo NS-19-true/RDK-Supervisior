@@ -135,6 +135,7 @@ pip install -e .
 ```
 **What it does:** reads `pyproject.toml` and installs what the project needs:
 - **FastAPI** and **Uvicorn**, which run the small web server behind the dashboard;
+- **pyserial**, which talks to a real ESP32 over USB (`rdk hardware`);
 - the **`rdk` command** itself.
 
 `.` means "the project in this folder". `-e` ("editable") means that if you change the
@@ -146,7 +147,7 @@ harmless. Look for `Successfully installed …` near the end.
 rdk --help
 ```
 **Purpose:** checks the `rdk` command works. It should print `usage: rdk …` and a list of
-commands: `dashboard, check, report, scheduler, students`.
+commands: `dashboard, check, report, scheduler, students, hardware`.
 
 ---
 
@@ -335,6 +336,18 @@ Starts the dashboard with AI switched off, even if a key is set.
 rdk dashboard --port 8001
 ```
 Starts the dashboard on a different port. Open http://127.0.0.1:8001 instead.
+
+---
+
+## Step 15 — (Optional) Test with a real ESP32
+
+The first hardware test (IR sensor bar → servo) has its own app on port 8001:
+```bash
+rdk hardware
+```
+Wiring, Arduino IDE setup and every step are in
+[docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md). To try it without the board:
+`rdk hardware --fake`.
 
 ---
 
